@@ -69,7 +69,7 @@ DeepSeek Harness 本身已提供多智能体协作的 Agent Teams；在本插件
 - **成员执行所需的持久存储与支持恢复执行的子智能体后端**；默认后端名为 `spawn` 和 `fork`。
 - 自定义工具白名单有自己的执行模型，见[工具权限与安全](docs/reference/tools-and-permissions.zh.md)。
 
-插件版本（`0.3.5`）和 Harness 版本（如 `0.2.2-rc.5`）是不同的版本线。
+插件版本（`0.3.6`）和 Harness 版本（如 `0.2.2-rc.5`）是不同的版本线。
 
 ### 安装
 
@@ -126,7 +126,7 @@ README 是入口。下面每份文档都随包发布，只有图文走查是仓�
 <a id="release-notes"></a>
 ## 发布说明
 
-最新标签版本 **v0.3.5** 新增两个官方团队——在多个执行者实例之间交接工作的长程研发团队，以及以证据驱动的工程治理团队；补丁适配 `dsh-context` 0.87.2 与 `dsh-better-sidebar` 0.33.0；顶部成员面板只显示运行中的成员，让频繁更换执行者的团队仍保持可读。完整记录与产物见 [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) 页面。
+最新标签版本 **v0.3.6** 去掉了客户端包里从未使用的 61 张 zod 语种表——四个产物合计减少 791 kB，其中 `lib/client.js` 单文件降 20.2%；导入时若角色名无法直接作为召唤 target，会明确列出每个成员实际使用的 target，不再静默降级；同时为工程治理团队补上基础设施技能绑定。完整记录与产物见 [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) 页面。
 
 <a id="further-exploration"></a>
 ## 相关资源
