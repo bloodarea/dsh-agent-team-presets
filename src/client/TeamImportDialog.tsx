@@ -159,6 +159,20 @@ export function TeamImportDialog(props: TeamImportDialogProps) {
           )}
         </>
       )}
+      {plan.targetRewrites.length === 0 ? null : (
+        <section className={css.conflict}>
+          <span className={css.conflictLead}>{t('importTargetRewrite')}</span>
+          <ul className={css.plainRows}>
+            {plan.targetRewrites.map(row => (
+              <li key={String(row.slot)} className={css.conflictMember}>
+                <span className={css.conflictName}>{row.name}</span>
+                <code>{row.target}</code>
+              </li>
+            ))}
+          </ul>
+          <p className={css.dialogNote}>{t('importTargetRewriteHint')}</p>
+        </section>
+      )}
       {(['preset', 'catalog'] as const).map(source => {
         const group = rows.filter(row => row.source === source)
         if (group.length === 0) return null

@@ -50,6 +50,7 @@ export type TeamPresetsLocaleKey =
   | 'importCaptainConflict' | 'importCaptainReplace' | 'importCaptainRename'
   | 'importMemberConflict' | 'importMemberReplace' | 'importMemberRename'
   | 'importPreviewTitle' | 'importDraftNote' | 'importSkillDeclarations' | 'importSkillCatalog'
+  | 'importTargetRewrite' | 'importTargetRewriteHint'
   | 'importSkillUnknown' | 'importSkillRoleMissing' | 'importSkillRoleAmbiguous' | 'importSkillCatalogIgnored'
   | 'importSkillEligible' | 'importSkillAssetMissing' | 'importSkillLibraryUnavailable' | 'importSkillLocalOverride'
   | 'importInvalidJson' | 'importInvalidFormat' | 'importUnsupportedVersion' | 'importUnsupportedFields'
@@ -344,6 +345,8 @@ export const en: Record<TeamPresetsLocaleKey, string> = {
   exportPreset: 'Export',
   importNote: 'A shared document carries names, descriptions, system prompts, colors, display metadata, and built-in skill declarations. Model routes and tool permissions stay local.',
   importDraftNote: 'Import stages the preset as a draft. Save to apply it. Skill defaults respect existing local overrides and manual unbinding.',
+  importTargetRewrite: 'These roles are summoned under a different name',
+  importTargetRewriteHint: 'A role name is free text, but the summon target is derived from it: it must be lowercase letters, digits and single hyphens, cannot be "lead", and is at most 64 characters. Rename the role to keep its own target, or keep the name and summon it by the target shown here.',
   restoreDefaults: 'Restore built-in presets',
   restoreDefaultsHint: 'Puts every preset this plugin ships back to its shipped name, description, prompts, colors, and roster. The model routes and tool permissions you configured stay as they are, and teams you created yourself are not touched.',
   defaultsRestored: 'Default presets restored in this draft. Save to apply them.',
@@ -744,6 +747,8 @@ export const zh: Record<TeamPresetsLocaleKey, string> = {
   exportPreset: '导出',
   importNote: '共享文档携带名称、描述、系统提示词、颜色、展示信息和内置技能声明。模型路由与工具权限保留在本地。',
   importDraftNote: '导入会暂存为草稿，保存后生效。技能默认规则会保留已有的本地副本绑定和手动解绑。',
+  importTargetRewrite: '这些角色会用另一个名字被召唤',
+  importTargetRewriteHint: '角色名可以自由填写，但召唤 target 由它派生：只能是小写字母、数字和单个连字符，不能是 “lead”，最长 64 字符。改名可保留它自己的 target；保留原名则以这里显示的 target 召唤。',
   restoreDefaults: '恢复内置预设',
   restoreDefaultsHint: '把插件自带的预设全部恢复到出厂的名称、说明、提示词、颜色和成员名单；你为它们配置的模型路由与工具权限保持不变，你自己创建的团队完全不受影响。',
   defaultsRestored: '默认预设已恢复到草稿，保存后生效。',

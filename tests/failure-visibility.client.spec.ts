@@ -55,8 +55,11 @@ describe('selection failure visibility', () => {
 })
 
 describe('preset skill import feedback visibility', () => {
-  it('only bypasses the dialog when there are neither conflicts nor skill rows', () => {
-    expect(section).toContain('inspection.plan.targetIndex === undefined && preview.length === 0')
+  it('only bypasses the dialog when there are no conflicts, no skill rows, and no rewritten targets', () => {
+    // A rewritten summon target keeps the dialog open too: it is the one fact the
+    // reader cannot discover after the fact, so "no conflict and no skill row" is
+    // not sufficient to skip the review.
+    expect(section).toContain('inspection.plan.targetIndex === undefined && preview.length === 0 && inspection.plan.targetRewrites.length === 0')
     expect(section).toContain('previewSkills={resolution => props.previewImport(')
     expect(importDialog).toContain('props.previewSkills(resolution)')
     expect(importDialog).toContain('t(skillStatusKeys[row.status])')

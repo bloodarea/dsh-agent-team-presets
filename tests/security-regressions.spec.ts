@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyTeamToAgent } from '../src/application.ts'
 import { apply, inject } from '../src/index.ts'
-import { disposeRealTeamContext, waitForTeamApplication } from './fixtures/plugin-harness.ts'
+import { disposeRealTeamContext, settlePlugin, waitForTeamApplication } from './fixtures/plugin-harness.ts'
 import TeamPresetsToolCatalog from '../src/tool-catalog.ts'
 import { guardPolicy, policyOf } from '../src/tool-policy.ts'
 import { BUILTIN_TEAM_IDS } from '../src/builtin-teams.ts'
@@ -73,6 +73,18 @@ describe('strict capability execution', () => {
     const config = { skillRoot: join(storage, 'team-skills'), teams: { get: () => [] }, selections: { get: () => [] }, freshProvider: 'spawn', seededDefaults: { get: () => [...BUILTIN_TEAM_IDS] }, forkProvider: 'fork' }
     await ctx.plugin(Object.assign((owner: Context) => apply(owner, config), { inject }))
     const handle = await ctx.agents.create({ sessionId: SessionId('ordinary-root'), agentOptions: { provider: 'mock', model: 'mock' } })
+    // 0.3.3 gated the seven Team-themed tools on the Session's Team mode, exactly
+    // as the official `team_task_*` tools are gated: with the mode off there is
+    // no Team, no selected role and no library, so the schemas are not declared.
+    // This case is about the CAPABILITY guard (native creation still allowed, the
+    // member tool still withheld), not about the gate, so the Session is put in
+    // Team mode first — otherwise the tools it asserts on are correctly absent
+    // and the assertion would be testing the gate by accident.
+    //
+    // The event is appended directly because `setEnabled` also flushes the
+    // Session through the Host's native store, which this stack does not link.
+    handle.agent.session.append('team/mode', { enabled: true })
+    await settlePlugin()
     // TeamTools installs once published Agents can be resolved as live members.
     await ctx.plugin(TeamTools)
     const childResults: { callId: string; error: boolean; text: string }[] = []

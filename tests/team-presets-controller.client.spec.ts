@@ -2079,6 +2079,39 @@ describe('sharing one Team as a document', () => {
     controller.dispose()
   })
 
+  it('reports the role names whose summon target would be rewritten', () => {
+    const { controller } = controllerFor([shareable()])
+    // `审查者` cannot be a summon target, so the import must say which target the
+    // role will actually answer to. This used to be silent: the document staged
+    // cleanly and only the later summons missed the intended teammate.
+    const rewritten: TeamPreset = {
+      ...shareable(),
+      id: 'team-7',
+      name: 'Localized names',
+      members: [
+        { ...EMPTY_AGENT, name: 'Game Lead', description: 'spaced name' },
+        { ...EMPTY_AGENT, name: '审查者', description: 'localized name' },
+        { ...EMPTY_AGENT, name: 'ok-builder', description: 'already a target' },
+      ],
+    }
+    const plan = planOf(controller, serializeTeamPreset(rewritten))
+    expect(plan.targetRewrites).toEqual([
+      { slot: 0, name: 'Game Lead', target: 'member-1' },
+      { slot: 1, name: '审查者', target: 'member-2' },
+    ])
+    // The document is still accepted: a free-form display name is supported, so
+    // the page explains the substitution instead of refusing the import.
+    expect(controller.store.getSnapshot().teams).toHaveLength(1)
+    controller.dispose()
+  })
+
+  it('reports no rewrite for a document whose names are already targets', () => {
+    const { controller } = controllerFor([shareable()])
+    const plan = planOf(controller, serializeTeamPreset(incoming()))
+    expect(plan.targetRewrites).toEqual([])
+    controller.dispose()
+  })
+
   it('refuses a document that is not a Team preset without staging anything', () => {
     const { controller } = controllerFor([shareable()])
     expect(controller.inspectImport('{')).toEqual({ ok: false, reason: 'invalid-json' })

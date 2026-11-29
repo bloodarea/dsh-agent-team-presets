@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   captainBriefing, definitionFingerprint, findMember, findMemberById, findTeam, memberBriefing, memberTarget,
   memberTargets, memberTeamDivision, recordedMemberRole, selectedMember, selectedRoleId, selectedTeam,
-  soloMemberBriefing, toolMode, withSelection,
+  soloMemberBriefing, targetRewrites, toolMode, withSelection,
 } from '../src/presets.ts'
 import { editTeamPreset } from '../src/preset-editor.ts'
 import type { TeamAgentPreset, TeamCaptainPreset, TeamPreset } from '../src/types.ts'
@@ -104,6 +104,44 @@ describe('memberTargets', () => {
   it('numbers the targets by declared order', () => {
     expect(memberTargets(team([agent('审查者'), agent('builder')])).map(entry => entry.target))
       .toEqual(['member-1', 'builder'])
+  })
+})
+
+describe('targetRewrites', () => {
+  it('reports nothing when every member name already is its target', () => {
+    expect(targetRewrites(team([agent('observer'), agent('build-runner')]))).toEqual([])
+    // Capitals normalize into the grammar, so they are not a rewrite either.
+    expect(targetRewrites(team([agent('Observer')]))).toEqual([])
+  })
+
+  it('reports the members whose name cannot be their summon target', () => {
+    // The three ways a name falls out of the target grammar: an inner space, a
+    // non-Latin name, and the reserved word `lead`.
+    expect(targetRewrites(team([agent('Game Lead'), agent('审查者'), agent('lead')]))).toEqual([
+      { slot: 0, name: 'Game Lead', target: 'member-1' },
+      { slot: 1, name: '审查者', target: 'member-2' },
+      { slot: 2, name: 'lead', target: 'member-3' },
+    ])
+  })
+
+  it('reports the target the member is actually summoned under, not a guess', () => {
+    // `observer` is a usable name, so it keeps its own target and pushes the
+    // fallback of the member before it — the report must match `memberTargets`.
+    const roster = team([agent('Game Lead'), agent('observer')])
+    const rows = targetRewrites(roster)
+    expect(rows).toEqual([{ slot: 0, name: 'Game Lead', target: 'member-1' }])
+    expect(rows[0]!.target).toBe(memberTargets(roster)[0]!.target)
+  })
+
+  it('never reports the captain, which has no derived target', () => {
+    // The captain is addressed by role (`{ kind: 'captain' }`), so a captain name
+    // outside the grammar is harmless and reporting it would be a false alarm.
+    const named = { ...team([agent('observer')]), captain: captain('张队长') }
+    expect(targetRewrites(named)).toEqual([])
+  })
+
+  it('reports an unnamed member rather than staying silent', () => {
+    expect(targetRewrites(team([agent('')]))).toEqual([{ slot: 0, name: '', target: 'member-1' }])
   })
 })
 

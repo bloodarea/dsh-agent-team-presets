@@ -5,6 +5,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { ModelCatalog } from '@deepseek-ai/dsh-api-remotes/client';
 import { type SnapshotStore } from '@deepseek-ai/dsh-client-store';
+import type { MemberTargetRewrite } from '../presets.ts';
 import type { OfficialSkillTransfer, TeamPresetImportFailure, TeamPresetTransfer } from '../preset-transfer.ts';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import type { TeamRosterValue } from '../types.ts';
@@ -235,6 +236,15 @@ export type TeamPresetImportPlan = {
     readonly suggestedTeamName: string;
     /** Name the document's captain takes when it is renamed. */
     readonly suggestedCaptainName: string;
+    /**
+     * Roles whose configured name cannot be their summon target, and the target
+     * they will actually be summoned under.
+     *
+     * Reported rather than refused: a free-form display name is supported, so the
+     * page shows the substitution while the name can still be edited instead of
+     * rejecting the document. Empty when every name already is its target.
+     */
+    readonly targetRewrites: readonly MemberTargetRewrite[];
 };
 /** Result of reading one shared document into a plan. */
 export type TeamPresetImportInspection = {

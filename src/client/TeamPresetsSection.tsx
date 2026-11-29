@@ -237,7 +237,12 @@ export function TeamPresetsSection(props: TeamPresetsSectionProps) {
     setImportError(undefined)
     const resolution = defaultImportResolution(inspection.plan)
     const preview = props.previewImport(inspection.plan, resolution, importAssets)
-    if (inspection.plan.targetIndex === undefined && preview.length === 0) {
+    // A rewritten summon target is something the reader has to SEE before the Team
+    // is staged: a name that cannot be its target would otherwise only show up as a
+    // teammate the captain cannot reach. That makes the dialog necessary even when
+    // there is no name collision and no skill row to review — the common case for a
+    // document whose role names are in another script.
+    if (inspection.plan.targetIndex === undefined && preview.length === 0 && inspection.plan.targetRewrites.length === 0) {
       setImportPlan(undefined)
       openTeam(props.applyImport(inspection.plan, resolution))
       return

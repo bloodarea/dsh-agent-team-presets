@@ -28,6 +28,60 @@ const schemaDependency = {
     if (id === 'yaml') return join(yamlDir, 'dist/index.js')
   },
 }
+/**
+ * Every `zod/v4/locales/<lang>.js` export, mapped to an English stub.
+ *
+ * WHY: `zod/v4/classic/external.js` (and `v4/core`, and `v4/mini`) each ship
+ * `export * as locales from "../locales/index.js"`, so importing any part of
+ * zod's public API — which the Typert Remote face and the Client bundle both do
+ * — pulls in all 61 locale message tables. Nothing in this package ever calls
+ * `z.config(z.locales.<lang>())`: the only reader is zod's own
+ * `_ensureDefaultLocale()`, which is hard-wired to `en`. Measured on 0.3.5's
+ * artifact, the 60 non-English tables cost 273,985 bytes in `lib/client.js`
+ * (20.3%) and 260,215 bytes in `lib/typert.remote-client.js` (32.7%).
+ *
+ * What is preserved is the whole observable surface: `locales` still exports
+ * every language key, each still callable, each still returning
+ * `{ localeError }` of the same shape — they just return the English messages,
+ * which is already what zod reports when no locale is configured. Validation
+ * logic and the English default are untouched.
+ *
+ * THIS IS NOT THE PRESETS UI TRANSLATION: `src/client/locales.ts` (en/zh for the
+ * settings page and composer control) is compiled from this package's own
+ * source and is not affected by this shim.
+ */
+const zodLocalesDir = join(zodDir, 'v4/locales') + sep
+// A zod release that moves the locale directory would otherwise disable the
+// shim SILENTLY: the hook would match nothing, every build would succeed, and
+// the bundle would quietly regain ~270 KB. That is the failure this build exists
+// to prevent, so an unmatchable layout is a hard error rather than a no-op.
+for (const required of ['index.js', 'en.js']) {
+  if (!existsSync(join(zodLocalesDir, required))) {
+    throw new Error(`zod locale shrink: ${join(zodLocalesDir, required)} is missing. zod moved its locale barrel; update localizedZod in tools/build.mjs (installed zod: ${scopedRequire('zod/package.json').version}).`)
+  }
+}
+const localizedZod = {
+  name: 'team-presets-zod-locales',
+  // zod's `locales/index.js` imports its 61 tables with RELATIVE specifiers, so a
+  // bare-specifier hook never sees them. The rewrite happens on the resolved
+  // absolute id, where every language but English is rerouted to the English one.
+  load(id) {
+    if (!id.startsWith(zodLocalesDir) || !id.endsWith('.js')) return
+    // The barrel and the English table stay as zod ships them: the barrel owns
+    // the language KEYS (one `export { default as xx }` per language) and English
+    // is the table zod actually falls back to. Only the per-language files below
+    // are replaced.
+    if (id === join(zodLocalesDir, 'index.js') || id === join(zodLocalesDir, 'en.js')) return
+    // Each stub must own a DISTINCT default export. Returning the English module
+    // itself would make all 61 specifiers resolve to one binding, and the
+    // bundler would then collapse zod's whole `locales` namespace into a single
+    // re-export — losing the language keys. The wrapper keeps one identity per
+    // language while sharing the one message table that is actually used.
+    return `import en from ${JSON.stringify(join(zodLocalesDir, 'en.js'))}\n`
+      + 'const table = en()\n'
+      + 'export default function () { return { localeError: table.localeError } }\n'
+  },
+}
 const { WorkspaceTypertGenerator } = await import(pathToFileURL(join(harness, 'packages/typert/generator/lib/index.js')).href)
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 // The Typert analyzer only accepts a package whose merged protocol interfaces
@@ -178,13 +232,13 @@ await withBuildWorkspace(stageRoot, async (stage) => {
   const production = new Set([...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.peerDependencies ?? {}), ...Object.keys(manifest.optionalDependencies ?? {})].filter(name => name !== 'zod'))
   const prod = id => [...production].some(name => id === name || id.startsWith(name + '/'))
   const common = { config: false, workspace: false, cwd: pkg, outDir: join(pkg, 'lib'), target: 'es2024', fixedExtension: false, dts: false, clean: false, tsconfig: false }
-  await build({ ...common, entry: { index: join(pkg, 'lib/types/index.js') }, format: 'esm', platform: 'node', deps: { neverBundle: prod, alwaysBundle: id => !isBuiltin(id) && !prod(id) }, plugins: [schemaDependency] })
+  await build({ ...common, entry: { index: join(pkg, 'lib/types/index.js') }, format: 'esm', platform: 'node', deps: { neverBundle: prod, alwaysBundle: id => !isBuiltin(id) && !prod(id) }, plugins: [localizedZod, schemaDependency] })
   // The Typert loader imports ./typert before plugin activation. Bundle both
   // generated wire faces, not just the browser factory; never weaken or remove
   // their strict schemas to work around a missing runtime dependency.
   for (const face of ['host', 'remote-client']) {
     const entry = `typert.${face}`
-    await build({ ...common, entry: { [entry]: join(pkg, 'lib', entry + '.js') }, format: 'esm', platform: 'neutral', deps: { neverBundle: id => isBuiltin(id), alwaysBundle: id => !isBuiltin(id) }, plugins: [schemaDependency, protocolRuntime] })
+    await build({ ...common, entry: { [entry]: join(pkg, 'lib', entry + '.js') }, format: 'esm', platform: 'neutral', deps: { neverBundle: id => isBuiltin(id), alwaysBundle: id => !isBuiltin(id) }, plugins: [localizedZod, schemaDependency, protocolRuntime] })
   }
   writeFileSync(join(pkg, 'lib/THIRD-PARTY-NOTICES.txt'), `Bundled dependency: zod\n\n${readFileSync(join(zodDir, 'LICENSE'), 'utf8')}\n\nBundled dependency: yaml\n\n${readFileSync(join(yamlDir, 'LICENSE'), 'utf8')}`)
   const external = new Set(['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', '@deepseek-ai/cordis', '@deepseek-ai/dsh-client-ui-primitives', '@deepseek-ai/dsh-client-store'])
@@ -217,7 +271,33 @@ await withBuildWorkspace(stageRoot, async (stage) => {
       return `const key=${JSON.stringify(key)};if(typeof document!=='undefined'&&!document.querySelector('style[data-team-presets-style="'+key+'"]')){const style=document.createElement('style');style.dataset.teamPresetsStyle=key;style.textContent=${JSON.stringify(css.code.toString())};document.head.appendChild(style);}export default ${JSON.stringify(classes)};`
     },
   }
-  await build({ ...common, entry: { client: join(pkg, 'lib/types/client/index.js') }, format: 'cjs', platform: 'browser', deps: { neverBundle: id => external.has(id), alwaysBundle: id => !external.has(id) }, define: { 'process.env.NODE_ENV': '"production"' }, plugins: [clientPlugin], outputOptions: { entryFileNames: 'client.js', chunkFileNames: 'client.[name].js', banner: `window.__ModuleLoader__.load({id:${JSON.stringify(manifest.name)},factory:(require)=>{`, intro: 'var module = { exports: {} }; var exports = module.exports;', footer: 'return module.exports; }});' } })
+  // The Client bundle is ONE file, and that is a loader constraint rather than a
+  // size preference. Code splitting was measured and rejected: see
+  // docs/developer/client-bundle-size.md, which records the reproduction.
+  //
+  // In short: when a module is reachable from both the entry and a dynamic
+  // chunk, rolldown emits it as a shared sibling chunk and links it from the
+  // entry with a SYNCHRONOUS `require("./client.<shared>.js")`. The Harness
+  // client module system only fetches a sibling chunk through `require.async()`
+  // (`ClientModuleSystem.importChunk`), so that synchronous require misses the
+  // module table and the whole browser entry throws before `apply()` runs:
+  //   client-modules: require("./client.team-presets-controller.js")
+  //     missed the module table
+  // Avoiding the shared chunk would need either codeSplitting:false (which also
+  // inlines the dynamic chunks, so nothing is deferred) or a dependency graph
+  // where no lazy screen shares a module with the entry, which this plugin does
+  // not have. The locale shrink is the reduction that ships.
+  await build({ ...common, entry: { client: join(pkg, 'lib/types/client/index.js') }, format: 'cjs', platform: 'browser', deps: { neverBundle: id => external.has(id), alwaysBundle: id => !external.has(id) }, define: { 'process.env.NODE_ENV': '"production"' }, plugins: [clientPlugin, localizedZod], outputOptions: { entryFileNames: 'client.js', chunkFileNames: 'client.[name].js', banner: `window.__ModuleLoader__.load({id:${JSON.stringify(manifest.name)},factory:(require)=>{`, intro: 'var module = { exports: {} }; var exports = module.exports;', footer: 'return module.exports; }});' } })
+  // Verify the shrink actually landed before publishing. The hook above can only
+  // rewrite modules it is asked for: a zod upgrade that changes how the barrel
+  // reaches its tables would leave the per-language form intact while every
+  // build step still reported success. Counting the emitted form is what makes
+  // "the bundle got smaller" a verified fact rather than an assumption.
+  const tablesIn = file => (readFileSync(join(pkg, 'lib', file), 'utf8').match(/return \{ localeError: [A-Za-z0-9_$]+\(\) \}/g) ?? []).length
+  for (const face of ['client.js', 'typert.remote-client.js', 'typert.host.js']) {
+    const tables = tablesIn(face)
+    if (tables > 2) throw new Error(`zod locale shrink did not apply to lib/${face}: ${tables} per-language message tables are still inlined`)
+  }
   // Publish only verified stage artifacts, preserving unrelated existing files.
   const outputs = []
   // TypeScript source maps stay unpublished, but a Typert Remote declaration map

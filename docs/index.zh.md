@@ -32,6 +32,7 @@
 | [docs/reference/tools-and-permissions.md](reference/tools-and-permissions.md) · [中文](<reference/tools-and-permissions.zh.md>) | 面向智能体的工具、策略模式、首轮注册、安全边界 | 是 |
 | [docs/reference/troubleshooting.md](reference/troubleshooting.md) · [中文](<reference/troubleshooting.zh.md>) | 配置被覆盖、内置排障技能、常见问题、已知限制 | 是 |
 | [docs/developer/architecture.md](developer/architecture.md) · [中文](<developer/architecture.zh.md>) | 集成方式、源码导航、开发命令 | 是 |
+| [docs/developer/client-bundle-size.md](developer/client-bundle-size.md) · [中文](<developer/client-bundle-size.zh.md>) | 浏览器包内容、Zod 语种表缩减、为何回退代码分块 | 是 |
 | [docs/builtin-teams.md](builtin-teams.md) · [中文](<builtin-teams.zh.md>) | 十一个内置预设：系列、角色、适用场景、恢复语义、记录存放位置 | 是 |
 | [docs/builtin-team-skills.md](builtin-team-skills.md) · [中文](<builtin-team-skills.zh.md>) | 14 个随包团队技能：分类、各角色默认绑定、本地副本、作用域 | 是 |
 | `docs/internal/` | 开发笔记、审计、验收与发布证据 | 否——本地材料，不入库 |

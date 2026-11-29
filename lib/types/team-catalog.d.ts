@@ -118,6 +118,18 @@ export declare const OFFICIAL_DISCOVERY_SKILLS: readonly OfficialSkillBinding[];
 export declare const OFFICIAL_LONG_RUNNING_SKILLS: readonly OfficialSkillBinding[];
 /** The method skill assigned by default to the 科研协作 team's evidence scout. */
 export declare const OFFICIAL_RESEARCH_SKILLS: readonly OfficialSkillBinding[];
+/**
+ * The infrastructure skills of the 工程治理团队: the captain's dispatch and
+ * reporting protocol, and the subagent orchestration rules every role that may
+ * fan out a read-only investigation or a remediation work package obeys.
+ *
+ * Governance work is parallel by nature — an audit covers architecture,
+ * dependencies, tests, and CI at once, and a remediation slice is several
+ * independent edits — so orchestration reaches every role here, not just the
+ * captain and a single executor. `agent-leader-communication` stays with the
+ * captain alone: its body is written for the role that dispatches and reports.
+ */
+export declare const OFFICIAL_GOVERNANCE_SKILLS: readonly OfficialSkillBinding[];
 /** Series display order and stable identity. */
 export declare const TEAM_SERIES: readonly {
     readonly id: TeamSeries;

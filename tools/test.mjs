@@ -47,6 +47,21 @@ const dependencies = {
 // evidence, so the lane is explicit rather than absent.
 const e2e = process.argv.includes('--e2e') || process.env.DSH_TEST_E2E === '1'
 const filters = process.argv.slice(2).filter(arg => !arg.startsWith('--'))
+// `react` and `react-dom` also resolve inside the Harness checkout, and a script
+// that renders this package's components has to use THIS package's copy of both
+// or every hook reads a null dispatcher. Pinning the entry points the renderers and
+// their consumers import keeps one React instance per render; a component spec that
+// mounts its own tree (see tests/team-import-dialog.client.spec.tsx) relies on this
+// for `react-dom/client` and `react-dom/test-utils` in particular.
+const local = createRequire(join(root, 'package.json'))
+const reactAliases = [
+  { find: /^react$/, replacement: local.resolve('react') },
+  { find: /^react\/jsx-runtime$/, replacement: local.resolve('react/jsx-runtime') },
+  { find: /^react\/jsx-dev-runtime$/, replacement: local.resolve('react/jsx-dev-runtime') },
+  { find: /^react-dom$/, replacement: local.resolve('react-dom') },
+  { find: /^react-dom\/client$/, replacement: local.resolve('react-dom/client') },
+  { find: /^react-dom\/test-utils$/, replacement: local.resolve('react-dom/test-utils') },
+]
 const vitest = await startVitest('test', filters, {
   root, config: false, watch: false,
   ...process.env.DSH_TEST_NAME === undefined ? {} : { testNamePattern: process.env.DSH_TEST_NAME },
@@ -57,7 +72,7 @@ const vitest = await startVitest('test', filters, {
   execArgv: process.allowedNodeEnvironmentFlags.has('--webstorage') ? ['--no-webstorage'] : [],
 }, {
   oxc: { tsconfig: false },
-  resolve: { alias: aliases },
+  resolve: { alias: [...reactAliases, ...aliases] },
   plugins: [decorators, dependencies],
 })
 if (!vitest) process.exitCode = 1

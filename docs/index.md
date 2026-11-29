@@ -32,6 +32,7 @@ Entry point for the `dsh-agent-team-presets` documentation. The [README](../READ
 | [docs/reference/tools-and-permissions.md](reference/tools-and-permissions.md) · [中文](reference/tools-and-permissions.zh.md) | Agent-facing tools, policy modes, first-turn registration, security boundaries | yes |
 | [docs/reference/troubleshooting.md](reference/troubleshooting.md) · [中文](reference/troubleshooting.zh.md) | Configuration overrides, the built-in troubleshooting skill, common issues, known limitations | yes |
 | [docs/developer/architecture.md](developer/architecture.md) · [中文](developer/architecture.zh.md) | How the plugin integrates, source map, development commands | yes |
+| [docs/developer/client-bundle-size.md](developer/client-bundle-size.md) · [中文](<developer/client-bundle-size.zh.md>) | What the browser bundle contains, the Zod locale shrink, why code splitting was rejected | yes |
 | [docs/builtin-teams.md](builtin-teams.md) · [中文](builtin-teams.zh.md) | The eleven built-in presets: series, roles, intended use, restore semantics, where the record lives | yes |
 | [docs/builtin-team-skills.md](builtin-team-skills.md) · [中文](builtin-team-skills.zh.md) | The fourteen shipped Team Skills: categories, default bindings per role, local overrides, scope | yes |
 | `docs/internal/` | Development notes, audits, acceptance and release evidence | no — local working material, excluded from the repository |

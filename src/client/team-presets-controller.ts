@@ -16,7 +16,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 // that serve them; without these imports neither is on the Client Remote map.
 import type {} from '@deepseek-ai/dsh-api-settings-controller/remote'
 import type {} from '@deepseek-ai/dsh-api-session-controller/remote'
-import { toolMode, withSelection } from '../presets.ts'
+import { targetRewrites, toolMode, withSelection } from '../presets.ts'
+import type { MemberTargetRewrite } from '../presets.ts'
 import { cloneMetadata, restoreBuiltinTeams } from '../builtin-teams.ts'
 import { builtinEntry } from '../team-catalog.ts'
 import { isOfficialSkillAsset, isOfficialSkillOverride, officialSkillDefaults, officialSkillTarget } from '../team-skills/official-bindings.ts'
@@ -282,6 +283,15 @@ export type TeamPresetImportPlan = {
   readonly suggestedTeamName: string
   /** Name the document's captain takes when it is renamed. */
   readonly suggestedCaptainName: string
+  /**
+   * Roles whose configured name cannot be their summon target, and the target
+   * they will actually be summoned under.
+   *
+   * Reported rather than refused: a free-form display name is supported, so the
+   * page shows the substitution while the name can still be edited instead of
+   * rejecting the document. Empty when every name already is its target.
+   */
+  readonly targetRewrites: readonly MemberTargetRewrite[]
 }
 
 /** Result of reading one shared document into a plan. */
@@ -1346,13 +1356,17 @@ export class TeamPresetsController {
     if (!parsed.ok) return parsed
     const teams = this.visibleTeams()
     const conflicts = importConflicts(teams, parsed.transfer)
+    const imported = teamFromTransfer(parsed.transfer, '')
     return {
       ok: true,
       plan: {
         transfer: parsed.transfer,
-        incoming: teamFromTransfer(parsed.transfer, ''),
+        incoming: imported,
         targetId: conflicts.targetIndex === undefined ? undefined : teams[conflicts.targetIndex]?.id,
         ...conflicts,
+        // Reported alongside the name collisions: both describe what the reader is
+        // about to stage, and this one is silent everywhere else in the pipeline.
+        targetRewrites: targetRewrites(imported),
       },
     }
   }

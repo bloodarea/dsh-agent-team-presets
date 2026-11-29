@@ -41,13 +41,43 @@ interface MemberTarget {
  * @param used - targets already taken in this Team; the returned target is added.
  * @returns the teammate target this member is summoned under.
  */
-export declare function memberTarget(member: TeamAgentPreset, index: number, used: Set<string>): string;
+export declare function memberTarget(member: {
+    readonly name: string;
+}, index: number, used: Set<string>): string;
 /**
  * List every addressable teammate target of one Team.
  * @param team - the Team preset.
  * @returns one entry per member, in declared order.
  */
 export declare function memberTargets(team: TeamPreset): MemberTarget[];
+/** One member whose configured name cannot be its summon target, and what it gets instead. */
+export interface MemberTargetRewrite {
+    /** The member's index in the Team's roster. */
+    readonly slot: number;
+    /** The name the Team configures for this slot. */
+    readonly name: string;
+    /** The target the slot is actually summoned under. */
+    readonly target: string;
+}
+/**
+ * List the members whose configured name cannot be used as its summon target.
+ *
+ * A member's name is not the target a captain summons: the target is derived from
+ * it, and a name outside the target grammar (spaces, capitals that do not
+ * normalize, non-Latin script, `lead`, or over-length) becomes `member-<n>`. That
+ * substitution used to happen silently — the Team imported cleanly and only the
+ * later summons failed to reach the intended teammate, which is what made a
+ * name-based declaration such as `officialSkills.roleName` stop matching with no
+ * explanation.
+ *
+ * This reports the substitution so a caller can say so BEFORE the Team is saved,
+ * while the name can still be edited. It deliberately does not reject the import:
+ * a display name is free-form by design, and a Team using Chinese role names is a
+ * supported configuration, not an error.
+ * @param team - the Team being imported or edited.
+ * @returns one entry per rewritten member, in roster order.
+ */
+export declare function targetRewrites(team: TeamPreset): MemberTargetRewrite[];
 /** Resolve an exact target, then an exact display name, then a case-insensitive target. */
 export declare function findMemberInRoster(roster: readonly MemberTarget[], key: string): MemberTarget | undefined;
 /** Resolve one member by display name or the same target shown in the roster. */
