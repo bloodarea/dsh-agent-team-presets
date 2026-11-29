@@ -40,7 +40,7 @@
 
 ## 默认绑定
 
-12 个工程技能（工作流型 + 交付型）绑定在研发团队上，2 个方法技能属于需求探索与科研协作团队。
+12 个工程技能（工作流型 + 交付型）主要绑定在研发团队上，2 个方法技能属于需求探索与科研协作团队；工程治理团队只取用其中的基础设施技能——队长通信与孙代理编排。
 
 | 团队 | `team-lead` | 顾问角色 | `executor` | 其它 |
 |---|---|---|---|---|
@@ -54,9 +54,9 @@
 | 工程研发协作 `builtin-engineering` | — | — | — | 两个交付技能给 `repository-specialist` |
 | 独立代码与安全审计 `builtin-audit` | — | — | — | 无默认技能 |
 | 科研协作 `builtin-research` | — | — | — | `research` 给 `evidence-scout` |
-| 工程治理团队 `builtin-engineering-governance` | — | — | — | 无默认技能 |
+| 工程治理团队 `builtin-engineering-governance` | —（队长叫 `governance-lead`） | 不设该角色 | —（角色叫 `remediation-engineer`） | 5 条：`governance-lead` 得 `agent-leader-communication` + 编排；`governance-auditor`、`remediation-engineer`、`acceptance-reviewer` 各得编排 |
 
-有三个数字要读仔细。第一，**绑定条数不等于技能个数**：轻量研发团队有 9 条绑定，但只对应 8 个不同技能——`agent-subagent-orchestration` 被刻意同时绑给队长和执行者。第二，标准研发团队保留单一顾问角色（`fullstack-advisor`），全栈软件研发团队把顾问拆成 `ui-designer` 与 `backend-architect`，两个团队都不再声明对方没有的专业角色。第三，`agent-subagent-orchestration` **只**绑给队长、执行者与 `reviewer`：顾问保持单线程。
+有三个数字要读仔细。第一，**绑定条数不等于技能个数**：轻量研发团队有 9 条绑定，但只对应 8 个不同技能——`agent-subagent-orchestration` 被刻意同时绑给队长和执行者。第二，标准研发团队保留单一顾问角色（`fullstack-advisor`），全栈软件研发团队把顾问拆成 `ui-designer` 与 `backend-architect`，两个团队都不再声明对方没有的专业角色。第三，`agent-subagent-orchestration` 绑给队长、执行者、`reviewer`，以及工程治理团队的四个角色：治理工作天然是并行的（一次审计同时覆盖架构、依赖、测试与 CI），所以编排下到每个可能展开只读调查或整改切片的角色；顾问仍然保持单线程，从不到达。
 
 你可以在成员页按角色增删绑定；这些本地改动属于你，不属于随包预设。
 

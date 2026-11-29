@@ -39,6 +39,7 @@ import {
   OFFICIAL_REPOSITORY_SKILLS,
   OFFICIAL_RESEARCH_SKILLS,
   OFFICIAL_LONG_RUNNING_SKILLS,
+  OFFICIAL_GOVERNANCE_SKILLS,
   builtinEntry,
   teamSeriesOf,
 } from '../src/team-catalog.ts'
@@ -167,6 +168,7 @@ describe('the official Team catalog', () => {
       [WORKFLOW_TEAM_ID]: OFFICIAL_REPOSITORY_SKILLS,
       [ENGINEERING_TEAM_ID]: OFFICIAL_REPOSITORY_SKILLS,
       [RESEARCH_TEAM_ID]: OFFICIAL_RESEARCH_SKILLS,
+      [ENGINEERING_GOVERNANCE_TEAM_ID]: OFFICIAL_GOVERNANCE_SKILLS,
     }
     const owners = BUILTIN_TEAMS.filter(entry => entry.officialSkillBindings.length > 0).map(entry => entry.id)
     expect(owners).toEqual(Object.keys(expected))

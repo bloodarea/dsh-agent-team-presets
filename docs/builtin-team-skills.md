@@ -40,7 +40,7 @@ A **local override** stays in the category of the skill it was copied from — i
 
 ## Default bindings
 
-The twelve engineering skills (workflow and delivery) are bound to the development Teams; the two method skills belong to the Discovery and Research Teams.
+The twelve engineering skills (workflow and delivery) are bound mainly to the development Teams; the two method skills belong to the Discovery and Research Teams. The engineering-governance Team takes only the infrastructure pair out of that set: the captain dispatch protocol and the subagent orchestration rules.
 
 | Team | `team-lead` | advisor role | `executor` | other |
 |---|---|---|---|---|
@@ -54,9 +54,9 @@ The twelve engineering skills (workflow and delivery) are bound to the developme
 | 工程研发协作 `builtin-engineering` | — | — | — | both delivery skills to `repository-specialist` |
 | 独立代码与安全审计 `builtin-audit` | — | — | — | no default skills |
 | 科研协作 `builtin-research` | — | — | — | `research` to `evidence-scout` |
-| 工程治理团队 `builtin-engineering-governance` | — | — | — | no default skills |
+| 工程治理团队 `builtin-engineering-governance` | — (captain is `governance-lead`) | — | — (role is `remediation-engineer`) | 5 bindings: `governance-lead` gets dispatch + orchestration; `governance-auditor`, `remediation-engineer`, and `acceptance-reviewer` get orchestration |
 
-Two numbers are worth reading carefully. First, a Team's **binding count is not its distinct skill count**: the lightweight Team holds nine bindings but only eight distinct skills, because `agent-subagent-orchestration` is deliberately bound to both the captain and the executor. Second, the standard Team keeps one advisor role (`fullstack-advisor`) while the full-stack Team splits it into `ui-designer` and `backend-architect`; neither declares a role it does not carry, and `agent-subagent-orchestration` never reaches an advisor.
+Two numbers are worth reading carefully. First, a Team's **binding count is not its distinct skill count**: the lightweight Team holds nine bindings but only eight distinct skills, because `agent-subagent-orchestration` is deliberately bound to both the captain and the executor. Second, the standard Team keeps one advisor role (`fullstack-advisor`) while the full-stack Team splits it into `ui-designer` and `backend-architect`; neither declares a role it does not carry. `agent-subagent-orchestration` reaches the captains, the executors, the `reviewer`, and all four engineering-governance roles — governance work is parallel by nature, since one audit covers architecture, dependencies, tests, and CI at once — but never an advisor.
 
 You can add or remove assignments per role from the member page; those local changes are yours and are not part of the shipped preset.
 

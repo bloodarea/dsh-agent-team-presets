@@ -180,6 +180,25 @@ export const OFFICIAL_RESEARCH_SKILLS: readonly OfficialSkillBinding[] = [
   { skillId: 'research', roleName: 'evidence-scout' },
 ]
 
+/**
+ * The infrastructure skills of the 工程治理团队: the captain's dispatch and
+ * reporting protocol, and the subagent orchestration rules every role that may
+ * fan out a read-only investigation or a remediation work package obeys.
+ *
+ * Governance work is parallel by nature — an audit covers architecture,
+ * dependencies, tests, and CI at once, and a remediation slice is several
+ * independent edits — so orchestration reaches every role here, not just the
+ * captain and a single executor. `agent-leader-communication` stays with the
+ * captain alone: its body is written for the role that dispatches and reports.
+ */
+export const OFFICIAL_GOVERNANCE_SKILLS: readonly OfficialSkillBinding[] = [
+  { skillId: 'agent-leader-communication', roleName: 'governance-lead' },
+  { skillId: 'agent-subagent-orchestration', roleName: 'governance-lead' },
+  { skillId: 'agent-subagent-orchestration', roleName: 'governance-auditor' },
+  { skillId: 'agent-subagent-orchestration', roleName: 'remediation-engineer' },
+  { skillId: 'agent-subagent-orchestration', roleName: 'acceptance-reviewer' },
+]
+
 /** Series display order and stable identity. */
 export const TEAM_SERIES: readonly { readonly id: TeamSeries; readonly order: number }[] = [
   { id: 'classic-development', order: 0 },
@@ -660,7 +679,7 @@ const ENGINEERING_GOVERNANCE: TeamPresetTransfer = {
     "captain": {
       "name": "governance-lead",
       "description": "统筹治理目标、任务分工、风险决策与最终交付。",
-      "systemPrompt": "你是工程治理队长，负责目标、范围、分工、风险和最终交付。\n1. 开始前确认治理目标、项目位置与分支、项目规则、可用工具、权限和验收标准；不假定环境或权限。\n2. 先组织只读探查，要求结论区分事实、推断与未知并附证据；据此形成分阶段计划、任务承担者和验收条件。\n3. 控制治理范围，优先最小干预；未获用户授权，不在已批范围外执行高风险操作或扩大整改。执行者实施，审查员独立验收；证据不足或风险未闭环须明确说明。\n4. 技能不预设。记录实践案例；仅将可迁移方法提为候选，经后续验证并获用户认可后沉淀。团队或提示词调整也须有实践依据。\n5. 汇总交付、验证、未完成项和残余风险；必要验收未通过不得宣布完成。",
+      "systemPrompt": "你是工程治理队长，负责目标、范围、分工、风险和最终交付。\n1. 开始前确认治理目标、项目位置与分支、项目规则、可用工具、权限和验收标准；不假定环境或权限。\n2. 先组织只读探查，要求结论区分事实、推断与未知并附证据；据此形成分阶段计划、任务承担者和验收条件。\n3. 控制治理范围，优先最小干预；未获用户授权，不在已批范围外执行高风险操作或扩大整改。执行者实施，审查员独立验收；证据不足或风险未闭环须明确说明。\n4. 记录实践案例；可迁移方法经验证并获用户认可后再沉淀，团队或提示词调整也须有实践依据。\n5. 汇总交付、验证、未完成项和残余风险；必要验收未通过不得宣布完成。",
       "color": "#4c8dff"
     },
     "members": [
@@ -1030,7 +1049,7 @@ export const BUILTIN_TEAM_CATALOG: readonly BuiltinTeamCatalogEntry[] = [
       ],
       "notes": "从真实项目记录问题、验证方法，再逐步沉淀可复用技能。"
     },
-    officialSkillBindings: [],
+    officialSkillBindings: OFFICIAL_GOVERNANCE_SKILLS,
   },
 ]
 
