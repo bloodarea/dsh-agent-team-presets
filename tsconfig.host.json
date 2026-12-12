@@ -16,6 +16,10 @@
     "src/application.ts",
     "src/execution.ts",
     "src/index.ts",
+    "src/failure-classify.ts",
+    "src/failure-ledger.ts",
+    "src/idle-wait.ts",
+    "src/idle-wait-notice.ts",
     "src/tool-catalog.ts",
     "src/team-catalog.ts",
     "src/team-search.ts",
@@ -27,7 +31,13 @@
     "src/team-skills/manager.ts",
     "src/team-skills/provider.ts",
     "src/team-skills/service.ts",
-    "src/team-skills/tools.ts"
+    "src/team-skills/tools.ts",
+    "src/advisor/types.ts",
+    "src/advisor/capture.ts",
+    "src/advisor/prompts.ts",
+    "src/advisor/runtime.ts",
+    "src/advisor/tool.ts",
+    "src/advisor/review.ts"
   ],
   "references": [
     {

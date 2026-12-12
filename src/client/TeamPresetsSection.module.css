@@ -81,13 +81,64 @@
   padding-top: 2px;
 }
 
-/* The Teams / Team Skills tab strip: one rule for both tab states instead of an
- * inline style, so the underline follows the theme. */
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 10px;
   border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+
+.tabs > button {
+  white-space: nowrap;
+}
+
+.watchdogSwitch {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-border-l3);
+  cursor: pointer;
+}
+
+.watchdogSwitch[aria-checked='true'] {
+  background: var(--dsw-alias-brand-primary);
+}
+
+.watchdogSwitch:disabled,
+.watchdogSwitch[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.watchdogSwitch:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.watchdogSwitchThumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-switch-thumb);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .watchdogSwitchThumb {
+    transition: transform 120ms ease;
+  }
+}
+
+.watchdogSwitch[aria-checked='true'] .watchdogSwitchThumb {
+  background: var(--dsw-alias-label-primary-foreground);
+  transform: translateX(16px);
 }
 
 .actionRow {

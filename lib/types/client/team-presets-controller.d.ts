@@ -9,7 +9,7 @@ import type { MemberTargetRewrite } from '../presets.ts';
 import type { OfficialSkillTransfer, TeamPresetImportFailure, TeamPresetTransfer } from '../preset-transfer.ts';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import type { TeamRosterValue } from '../types.ts';
-import type { TeamAgentPreset, TeamCaptainPreset, TeamCategory, TeamCategoryAssignment, TeamExecutionRow, TeamExecutionState, TeamPreset, TeamSkillAssetView, ToolChoice } from '../types.ts';
+import type { AdvisorEntry, AdvisorMode, TeamAgentPreset, TeamCaptainPreset, TeamCategory, TeamCategoryAssignment, TeamExecutionRow, TeamExecutionState, TeamPreset, TeamSkillAssetView, ToolChoice } from '../types.ts';
 /**
  * Loader entry id of the Host row that owns the Team preset namespace. Spelled
  * here rather than imported: a client package must not depend on a Host package.
@@ -52,6 +52,35 @@ export interface TeamPresetsState {
     readonly teams: readonly TeamPreset[];
     /** Every Session's stored Team selection. */
     readonly selections: readonly TeamSelectionRecordView[];
+    /** The Host-confirmed global Watchdog setting, when the namespace exposes it. */
+    readonly watchdogEnabled: boolean | undefined;
+    /** Result of the most recent attempt to change the Watchdog setting. */
+    readonly watchdogWrite: 'idle' | 'saving' | 'saved' | 'failed';
+    /**
+     * Sessions whose Advisory team consultation is switched on.
+     *
+     * A run-time gate the composer's model menu owns; the Settings page decides
+     * what the Advisory team is, this decides whether a Session may consult it.
+     */
+    readonly advisorySessions: readonly string[];
+    /** Result of the most recent attempt to change one Session's Advisory gate. */
+    readonly advisoryWrite: 'idle' | 'saving' | 'saved' | 'failed';
+    /** The Session whose Advisory gate write is crossing the wire, if any. */
+    readonly advisoryPending: string | undefined;
+    /** Per-kind routes and enablement, confirmed by the Host. */
+    readonly advisors: Readonly<Record<string, AdvisorEntry>>;
+    /** Whether the stored document exposes the record-based advisor contract. */
+    readonly advisorsSupported: boolean;
+    /** How consultation is offered. */
+    readonly advisoryMode: AdvisorMode;
+    /** Result of the most recent advisor entry write, until the next attempt. */
+    readonly advisorWrite: AdvisorWriteState;
+    /** The advisor kind whose write is crossing the wire, if any. */
+    readonly advisorPending: string | undefined;
+    /** Result of the most recent advisory scalar write, until the next attempt. */
+    readonly advisorySettingWrite: AdvisorWriteState;
+    /** The advisory scalar field whose write is crossing the wire, if any. */
+    readonly advisorySettingPending: AdvisorySettingField | undefined;
     /** Whether the page holds edits a save would write. */
     readonly dirty: boolean;
     /** How the last restore of the shipped default presets resolved, until the user acts again. */
@@ -157,6 +186,26 @@ export interface CategoryWriteFailure {
     /** The Host's own refusal text, or the transport failure, when one exists. */
     readonly detail: string | undefined;
 }
+/**
+ * One immediate-write status the advisor page reports.
+ *
+ * The advisor configuration is written one field at a time rather than staged
+ * into the Team draft, so each surface names its own attempt: a kind edit and
+ * a mode edit are different clicks, and one failure must not be reported as
+ * the other's.
+ */
+export type AdvisorWriteState = 'idle' | 'saving' | 'saved' | 'failed';
+/**
+ * The advisory scalars this page writes through the shared form.
+ *
+ * Every one of them is a single namespace field, so the shared form's own
+ * `set` carries the write, its revision fence, and its recovery read.
+ */
+export type AdvisorySettingField = 'advisoryMode';
+/** Immediate advisor settings; runtime budgets are owned by the kind registry. */
+export declare const ADVISORY_SETTING_FIELDS: readonly AdvisorySettingField[];
+/** Modes this release offers, in display order. */
+export declare const ADVISOR_MODES: readonly AdvisorMode[];
 /**
  * Resolve the execution state of one Team as the page must show it.
  *
@@ -347,6 +396,19 @@ export declare class TeamPresetsController {
     private categorySaving;
     /** The last category write this client could not complete, until the next attempt. */
     private categoryFailure;
+    private watchdogWrite;
+    /** Result of the most recent Advisory gate write, until the next attempt. */
+    private advisoryWrite;
+    /** The Session whose Advisory gate write is crossing the wire, if any. */
+    private advisoryPending;
+    /** Result of the most recent advisor entry write, until the next attempt. */
+    private advisorWrite;
+    /** The advisor kind whose write is crossing the wire, if any. */
+    private advisorPending;
+    /** Result of the most recent advisory scalar write, until the next attempt. */
+    private advisorySettingWrite;
+    /** The advisory scalar field whose write is crossing the wire, if any. */
+    private advisorySettingPending;
     /** Whether a write this page started is still crossing the wire. */
     private saving;
     /** Stream health of the Host execution state, and the frames it delivered. */
@@ -676,6 +738,63 @@ export declare class TeamPresetsController {
      * @returns whether the Host accepted the write.
      */
     setCategory(teamId: string, categoryId: string): Promise<boolean>;
+    /** Save the global Watchdog setting through the shared namespace write queue. */
+    setWatchdogEnabled(enabled: boolean): Promise<void>;
+    /**
+     * Whether the advisor page may write at all.
+     *
+     * The same three conditions the rest of the page applies, plus one of its
+     * own: a document without an `advisors` record belongs to an older Host
+     * whose schema would drop the entry, so the page reports that instead of
+     * offering a control whose every click vanishes.
+     * @returns whether an advisor write can be attempted.
+     */
+    private advisorsWritable;
+    /**
+     * Replace one kind's complete entry. Rebuild on each revision retry so another
+     * surface's changes to untouched entry fields are preserved.
+     */
+    setAdvisorEntry(kind: string, patch: Partial<AdvisorEntry>): Promise<boolean>;
+    /**
+     * Write one advisory scalar through the shared form.
+     *
+     * Each advisory scalar is a single namespace field, so the shared form's own
+     * `set` carries the write, its fence, and its recovery read; only the reported
+     * outcome is this page's own, because one field's failure must not read as
+     * another's.
+     * @param field - the scalar field to write.
+     * @param value - the value to store.
+     * @returns once the write settled; the outcome is published on {@link store}.
+     */
+    private writeAdvisorySetting;
+    /**
+     * Set how consultation is offered: on demand or through automatic review.
+     * @param mode - the mode to store.
+     * @returns once the write settled.
+     */
+    setAdvisoryMode(mode: AdvisorMode): Promise<void>;
+    /**
+     * Switch one Session's Advisory team consultation on or off.
+     *
+     * A run-time gate, not a stored Team definition: the Settings page decides
+     * what the Advisory team is, and this decides whether that Session may start
+     * consulting it. The write carries the whole identity list because the Host
+     * stores one array, so it is fenced on the mirror's revision and retried once
+     * — a toggle in another Session that landed meanwhile is preserved instead of
+     * being overwritten by the list this attempt first built.
+     * @param sessionId - the Session whose gate changes.
+     * @param enabled - whether that Session may consult the Advisory team.
+     * @returns once the write settled; the outcome is published on {@link store}.
+     */
+    setAdvisoryEnabled(sessionId: string, enabled: boolean): Promise<void>;
+    /**
+     * Write one Session's Advisory gate under one revision fence.
+     * @param sessionId - the Session whose gate changes.
+     * @param enabled - the requested state.
+     * @param revision - the revision the write is fenced on.
+     * @returns whether the Host accepted it.
+     */
+    private writeAdvisory;
     /** Drop every staged edit. */
     discard(): void;
     /**
@@ -802,6 +921,15 @@ export interface TeamPresetsInjected {
     patchMember: (teamIndex: number, memberIndex: number, patch: Partial<TeamAgentPreset>) => void;
     save: () => Promise<void>;
     discard: () => void;
+    /** Save the global Watchdog setting immediately. */
+    setWatchdogEnabled: (enabled: boolean) => Promise<void>;
+    /** Switch one Session's Advisory team consultation on or off. */
+    setAdvisoryEnabled: (sessionId: string, enabled: boolean) => Promise<void>;
+    /** Save global advisor availability. */
+    /** Replace one kind's route and enablement, preserving untouched fields. */
+    setAdvisorEntry: (kind: string, patch: Partial<AdvisorEntry>) => Promise<boolean>;
+    /** Select on-demand consultation or automatic review. */
+    setAdvisoryMode: (mode: AdvisorMode) => Promise<void>;
     selectTeam: (sessionId: string, teamId: string | undefined) => Promise<void>;
     /** Apply one Team and talk to one of its members individually. */
     selectMember: (sessionId: string, teamId: string, roleId: string) => Promise<void>;

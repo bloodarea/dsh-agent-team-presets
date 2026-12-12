@@ -27,6 +27,7 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
+import type { FailureFacts } from './failure-classify.ts';
 import type { SubagentActivation } from '@deepseek-ai/dsh-subagent';
 import type { MemberRecord, MemberStore } from './member-store.ts';
 import type { StrictToolPolicy } from './tool-policy.ts';
@@ -124,6 +125,14 @@ export declare class MemberRuntime {
      * error name it instead of sending the captain hunting for a routing fault.
      */
     private readonly failures;
+    /**
+     * The same failures, kept as normalized facts rather than prose.
+     *
+     * The string form is what a spawn refusal quotes; the structured form is what
+     * the Watchdog classifies. Keeping both means a coarse read does not throw away
+     * the code and status the recovery decision needs.
+     */
+    private readonly failureFacts;
     /** Live creations this activation started, so teardown can stop exactly them. */
     private readonly activations;
     /** Whole member-creation transactions admitted by this activation. */
@@ -171,6 +180,16 @@ export declare class MemberRuntime {
      * @returns the captured failure text, or undefined when the member reported none.
      */
     failureOf(rootSessionId: string, memberName: string): string | undefined;
+    /**
+     * Read the newest failure one member's own turn reported, as normalized facts.
+     *
+     * This is the classification input; `failureOf` stays the human-readable form
+     * used in a spawn refusal.
+     * @param rootSessionId - the Team Lead Session identity.
+     * @param memberName - the exact teammate target.
+     * @returns the captured facts, or undefined when the member reported none.
+     */
+    failureFactsOf(rootSessionId: string, memberName: string): FailureFacts | undefined;
     /**
      * Bind one created child Session to its durable snapshot.
      *

@@ -3,7 +3,7 @@
  * one Team's roster, and one captain or member — with a shared save footer.
  */
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 // Type-only: pulls the settings shell's `settings.section` declaration.
@@ -16,6 +16,7 @@ import { TeamImportDialog } from './TeamImportDialog.tsx'
 import { TeamListView } from './TeamListView.tsx'
 import { TeamSkillsView } from './TeamSkillsView.tsx'
 import { CardPatchView } from './CardPatchView.tsx'
+import { AdvisorSettingsView } from './AdvisorSettingsView.tsx'
 import { BUILTIN_TEAM_IDS } from '../builtin-teams.ts'
 import { defaultImportResolution, executionStateOf, unnamedTeamsOf } from './team-presets-controller.ts'
 import type {
@@ -32,16 +33,27 @@ const noSkillSnapshot = () => undefined
 
 /**
  * One tab in the section's own tab bar.
- * @param props - active state, click handler, and label.
+ * @param props - active state, panel association, handlers, and label.
  * @returns the tab button.
  */
-function TabButton(props: { readonly active: boolean; readonly onClick: () => void; readonly children: string }): React.ReactElement {
+function TabButton(props: {
+  readonly active: boolean
+  readonly id: string
+  readonly panelId: string
+  readonly onClick: () => void
+  readonly onKeyDown: React.KeyboardEventHandler<HTMLButtonElement>
+  readonly children: string
+}): React.ReactElement {
   return (
     <button
+      id={props.id}
       type="button"
       role="tab"
       aria-selected={props.active}
+      aria-controls={props.panelId}
+      tabIndex={props.active ? 0 : -1}
       onClick={props.onClick}
+      onKeyDown={props.onKeyDown}
       style={{
         background: 'none',
         border: 'none',
@@ -89,6 +101,8 @@ type View =
   | { readonly kind: 'team'; readonly teamId: string }
   | { readonly kind: 'agent'; readonly teamId: string; readonly slot: AgentSlot }
   | { readonly kind: 'categories' }
+
+type SettingsTab = 'teams' | 'skills' | 'links' | 'advisors' | 'global'
 
 /**
  * Read one coordinated external update as the footer's status sentences.
@@ -145,10 +159,8 @@ export function TeamPresetsSection(props: TeamPresetsSectionProps) {
   const { t } = props
   const state = props.useTeamPresets(snapshot => snapshot)
   const [view, setView] = useState<View>({ kind: 'list' })
-  // Three pages share one settings section: the Team presets, the private Team
-  // Skill library, and the optional card-patch integrations. A page whose
-  // service this build does not have is simply absent from the tab bar.
-  const [tab, setTab] = useState<'teams' | 'skills' | 'links'>('teams')
+  const tabsId = useId()
+  const [selectedTab, setTab] = useState<SettingsTab>('teams')
   const [importError, setImportError] = useState<TeamPresetsLocaleKey | undefined>(undefined)
   const [importPlan, setImportPlan] = useState<TeamPresetImportPlan | undefined>(undefined)
   // Each inspection replaces the pending dialog, whose choices must not survive it.
@@ -162,50 +174,178 @@ export function TeamPresetsSection(props: TeamPresetsSectionProps) {
   // the reference is stable and the effect does not re-run per render.
   useEffect(() => { refreshCatalogue() }, [refreshCatalogue])
 
-  if (tab === 'skills' && props.skills !== undefined) {
-    return (
-      <div>
-        <div role="tablist" className={css.tabs}>
-          <TabButton active={false} onClick={() => { setTab('teams') }}>{t('tabTeams')}</TabButton>
-          <TabButton active onClick={() => { setTab('skills') }}>{t('tabSkills')}</TabButton>
-          {props.cardPatches === undefined
-            ? null
-            : <TabButton active={false} onClick={() => { setTab('links') }}>{t('tabLinks')}</TabButton>}
-        </div>
-        <TeamSkillsView controller={props.skills} t={t as unknown as Parameters<typeof TeamSkillsView>[0]['t']} />
-      </div>
-    )
-  }
+  const availableTabs: { id: SettingsTab; label: TeamPresetsLocaleKey }[] = [{ id: 'teams', label: 'tabTeams' }]
+  if (skills !== undefined) availableTabs.push({ id: 'skills', label: 'tabSkills' })
+  if (props.cardPatches !== undefined) availableTabs.push({ id: 'links', label: 'tabLinks' })
+  availableTabs.push({ id: 'advisors', label: 'tabAdvisors' }, { id: 'global', label: 'tabGlobal' })
 
-  if (tab === 'links' && props.cardPatches !== undefined) {
-    return (
-      <div>
-        <div role="tablist" className={css.tabs}>
-          <TabButton active={false} onClick={() => { setTab('teams') }}>{t('tabTeams')}</TabButton>
-          {props.skills === undefined
-            ? null
-            : <TabButton active={false} onClick={() => { setTab('skills') }}>{t('tabSkills')}</TabButton>}
-          <TabButton active onClick={() => { setTab('links') }}>{t('tabLinks')}</TabButton>
-        </div>
-        <CardPatchView controller={props.cardPatches} t={t} />
-      </div>
-    )
-  }
-
-  if (state.status !== 'ready') {
-    // The status line names the condition instead of showing one "unavailable"
-    // for all of them: a page with no Host document, a deployment that serves
-    // no Team section, and a section this client refused to decode are three
-    // different problems with three different owners.
-    const issue = state.formIssue === undefined ? undefined : t(FORM_ISSUE_KEYS[state.formIssue])
-    return <p className={css.empty} role="status">{issue ?? (state.status === 'loading' ? t('sectionLoading') : t('unavailable'))}</p>
-  }
+  const tab = availableTabs.some(({ id }) => id === selectedTab) ? selectedTab : 'teams'
+  const tabId = (id: SettingsTab) => `${tabsId}-tab-${id}`
+  const panelId = (id: SettingsTab) => `${tabsId}-panel-${id}`
+  const panelProps = { id: panelId(tab), role: 'tabpanel', 'aria-labelledby': tabId(tab) }
+  const tabs = (
+    <div role="tablist" aria-label={t('title')} className={css.tabs}>
+      {availableTabs.map(({ id, label }, index) => (
+        <TabButton
+          key={id}
+          id={tabId(id)}
+          panelId={panelId(id)}
+          active={tab === id}
+          onClick={() => { setTab(id) }}
+          onKeyDown={(event) => {
+            const count = availableTabs.length
+            let nextIndex: number
+            switch (event.key) {
+              case 'ArrowRight': nextIndex = (index + 1) % count; break
+              case 'ArrowLeft': nextIndex = (index - 1 + count) % count; break
+              case 'Home': nextIndex = 0; break
+              case 'End': nextIndex = count - 1; break
+              default: return
+            }
+            const next = availableTabs[nextIndex]
+            if (next === undefined) return
+            event.preventDefault()
+            setTab(next.id)
+            event.currentTarget.ownerDocument.getElementById(tabId(next.id))?.focus()
+          }}
+        >{t(label)}</TabButton>
+      ))}
+    </div>
+  )
 
   // A section the shared form refused stays readable through the describe
   // mirror, but nothing may be edited against it: the save would be refused the
   // same way the selection write was, and offering the edit would be a second
   // silent failure.
   const disabled = !state.writable || state.formIssue !== undefined
+
+  if (tab === 'advisors') {
+    // The advisor page has nothing to do with the Team draft: its edits are
+    // written one field at a time, so it renders outside the staged-Team footer
+    // entirely and reports its own write status.
+    return (
+      <div className={css.section}>
+        {tabs}
+        <div {...panelProps} className={css.page}>
+          {state.status !== 'ready' ? (
+            <p className={css.empty} role="status">
+              {state.formIssue === undefined
+                ? (state.status === 'loading' ? t('sectionLoading') : t('unavailable'))
+                : t(FORM_ISSUE_KEYS[state.formIssue])}
+            </p>
+          ) : (
+            <AdvisorSettingsView
+              advisors={state.advisors}
+              advisorsSupported={state.advisorsSupported}
+              mode={state.advisoryMode}
+              write={state.advisorWrite}
+              pending={state.advisorPending}
+              settingWrite={state.advisorySettingWrite}
+              settingPending={state.advisorySettingPending}
+              providers={state.providers}
+              catalogue={state.catalogue}
+              cataloguePartial={state.cataloguePartial}
+              loadCatalogue={() => { props.loadCatalogue() }}
+              disabled={disabled}
+              t={t as unknown as Parameters<typeof AdvisorSettingsView>[0]['t']}
+              onEntry={(kind, patch) => { void props.setAdvisorEntry(kind, patch) }}
+              onMode={(mode) => { void props.setAdvisoryMode(mode) }}
+            />
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  if (tab === 'skills' && skills !== undefined) {
+    return (
+      <div className={css.section}>
+        {tabs}
+        <div {...panelProps}>
+          <TeamSkillsView controller={skills} t={t as unknown as Parameters<typeof TeamSkillsView>[0]['t']} />
+        </div>
+      </div>
+    )
+  }
+
+  if (tab === 'links' && props.cardPatches !== undefined) {
+    return (
+      <div className={css.section}>
+        {tabs}
+        <div {...panelProps}>
+          <CardPatchView controller={props.cardPatches} t={t} />
+        </div>
+      </div>
+    )
+  }
+
+  const watchdogStatusId = `${tabsId}-watchdog-status`
+  if (state.status !== 'ready') {
+    // The status line names the condition instead of showing one "unavailable"
+    // for all of them: a page with no Host document, a deployment that serves
+    // no Team section, and a section this client refused to decode are three
+    // different problems with three different owners.
+    const issue = state.formIssue === undefined ? undefined : t(FORM_ISSUE_KEYS[state.formIssue])
+    return (
+      <div className={css.section}>
+        {tabs}
+        <div {...panelProps} tabIndex={tab === 'global' ? 0 : undefined} aria-describedby={tab === 'global' ? watchdogStatusId : undefined}>
+          <p id={watchdogStatusId} className={css.empty} role="status">{issue ?? (state.status === 'loading' ? t('sectionLoading') : t('unavailable'))}</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (tab === 'global') {
+    const switchId = `${tabsId}-watchdog-switch`
+    const descriptionId = `${tabsId}-watchdog-description`
+    const { watchdogEnabled, watchdogWrite } = state
+    const saving = watchdogWrite === 'saving'
+    const panelFocusable = disabled || watchdogEnabled === undefined
+    const status = state.formIssue !== undefined ? t(FORM_ISSUE_KEYS[state.formIssue])
+      : watchdogEnabled === undefined ? t('watchdogUnavailable')
+      : !state.writable ? t('readOnly')
+      : saving ? t('saving')
+      : watchdogWrite === 'saved' ? t('watchdogSaved')
+      : watchdogWrite === 'failed' ? t('watchdogSaveFailed')
+      : ''
+    return (
+      <div className={css.section}>
+        {tabs}
+        <div {...panelProps} className={css.page} tabIndex={panelFocusable ? 0 : undefined} aria-describedby={panelFocusable ? watchdogStatusId : undefined}>
+          <div className={css.card}>
+            <div className={css.cardHead}>
+              {watchdogEnabled === undefined ? (
+                <span className={css.cardTitle}>{t('watchdogLabel')}</span>
+              ) : (
+                <>
+                  <label htmlFor={switchId} className={css.cardTitle}>{t('watchdogLabel')}</label>
+                  <button
+                    id={switchId}
+                    type="button"
+                    role="switch"
+                    aria-checked={watchdogEnabled}
+                    aria-describedby={`${descriptionId} ${watchdogStatusId}`}
+                    aria-disabled={saving || undefined}
+                    disabled={disabled}
+                    className={css.watchdogSwitch}
+                    onClick={() => { if (!saving) void props.setWatchdogEnabled(!watchdogEnabled) }}
+                  >
+                    <span className={css.watchdogSwitchThumb} />
+                  </button>
+                </>
+              )}
+            </div>
+            <div>
+              <p id={descriptionId} className={css.intro}>{t('watchdogDescription')}</p>
+              <div id={watchdogStatusId} role="status" className={watchdogWrite === 'failed' ? css.warn : css.intro}>{status}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   const teamList = state.teams
   // The install pass never re-adds a preset it once offered, so an empty shipped
   // set is a state this page must explain rather than hide. Counting only the
@@ -293,12 +433,8 @@ export function TeamPresetsSection(props: TeamPresetsSectionProps) {
 
   return (
     <div className={css.section}>
-      <div role="tablist" className={css.tabs}>
-        <TabButton active={tab === 'teams'} onClick={() => { setTab('teams') }}>{t('tabTeams')}</TabButton>
-        {props.skills === undefined ? null : <TabButton active={tab === 'skills'} onClick={() => { setTab('skills') }}>{t('tabSkills')}</TabButton>}
-        {props.cardPatches === undefined ? null : <TabButton active={tab === 'links'} onClick={() => { setTab('links') }}>{t('tabLinks')}</TabButton>}
-      </div>
-      <div className={css.page}>
+      {tabs}
+      <div {...panelProps} className={css.page}>
         {active.kind === 'categories' && (
           <TeamCategoryManager
             categories={state.categories}

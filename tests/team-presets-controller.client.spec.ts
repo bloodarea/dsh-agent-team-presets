@@ -15,6 +15,7 @@ import {
   emptyAgentPreset,
   emptyCaptainPreset,
   sameTeam,
+  ADVISORY_SETTING_FIELDS,
 } from '../src/client/team-presets-controller.ts'
 import { executionStateOf, unnamedTeamsOf } from '../src/client/team-presets-controller.ts'
 import type { ExternalUpdateNotice, TeamPresetImportPlan } from '../src/client/team-presets-controller.ts'
@@ -140,7 +141,7 @@ function scriptedForm(options: {
       }
       return landed
     },
-    set: async () => typeof options.landed === 'function' ? options.landed() : options.landed ?? true,
+    set: (field, value) => form.mutate([{ op: 'set', path: [field], value: value as never }], snapshot.revision),
     unset: async () => typeof options.landed === 'function' ? options.landed() : options.landed ?? true,
   }
   return {
@@ -166,6 +167,8 @@ function scriptedForm(options: {
 export interface ScriptedDocument {
   /** Every `remote.settings.mutate` call, in order. */
   readonly calls: { readonly ops: readonly SettingsPathOpView[]; readonly revision: number | undefined }[]
+  /** Simulate a concurrent Host update immediately before a refusal. */
+  onRefusal?: () => void
   /** Whether the Host serves the `agent-team-presets` namespace at all. */
   served: boolean
   /** The stored section the mirror reports; null projects the scripted form's own value. */
@@ -299,6 +302,7 @@ function scriptedContext(form: ConfigForm<TeamPresetsSection>, options: {
     }
     if (document.refusals > 0) {
       document.refusals -= 1
+      document.onRefusal?.()
       // The write that won the race moved the document, so the fence the retry
       // carries is a genuinely different one.
       document.revision = (document.revision ?? form.getSnapshot().revision ?? 0) + 1
@@ -309,6 +313,8 @@ function scriptedContext(form: ConfigForm<TeamPresetsSection>, options: {
     for (const op of ops) {
       if (op.op === 'set' && op.path.length === 1 && typeof op.path[0] === 'string') {
         next = { ...next, [op.path[0]]: op.value }
+      } else if (op.op === 'set' && op.path[0] === 'advisors' && typeof op.path[1] === 'string' && op.path.length === 2) {
+        next = { ...next, advisors: { ...next.advisors as Record<string, unknown>, [op.path[1]]: op.value } }
       }
     }
     document.value = next as TeamPresetsSection
@@ -937,6 +943,79 @@ describe('writing staged Teams', () => {
     controller.createTeam()
     controller.discard()
     expect(controller.store.getSnapshot()).toMatchObject({ dirty: false, teams: SECTION.teams })
+    controller.dispose()
+  })
+})
+
+describe('saving the global Watchdog setting', () => {
+  it('reads the Host default, persists a single field, and reads it in a reopened controller', async () => {
+    const form = scriptedForm({ value: { ...SECTION, watchdogEnabled: true }, deferMutations: true })
+    const ctx = scriptedContext(form.form)
+    const controller = new TeamPresetsController(ctx)
+    controller.patchTeam(0, { name: 'Unsaved team name' })
+    expect(controller.store.getSnapshot().watchdogEnabled).toBe(true)
+
+    const write = controller.inject().setWatchdogEnabled(false)
+    expect(controller.store.getSnapshot()).toMatchObject({ watchdogEnabled: true, watchdogWrite: 'saving' })
+    await controller.setWatchdogEnabled(true)
+    expect(form.mutations).toEqual([{
+      ops: [{ op: 'set', path: ['watchdogEnabled'], value: false }], revision: 4,
+    }])
+    form.settleWrite()
+    await write
+
+    expect(controller.store.getSnapshot()).toMatchObject({
+      watchdogEnabled: false, watchdogWrite: 'saved', dirty: true, teams: [expect.objectContaining({ name: 'Unsaved team name' })],
+    })
+    expect(form.form.getSnapshot().value).toEqual({ ...SECTION, watchdogEnabled: false })
+    controller.dispose()
+    const reopened = new TeamPresetsController(ctx)
+    expect(reopened.store.getSnapshot().watchdogEnabled).toBe(false)
+    form.replace({ value: { ...SECTION, watchdogEnabled: true } })
+    form.publishChange()
+    expect(reopened.store.getSnapshot().watchdogEnabled).toBe(true)
+    reopened.dispose()
+  })
+
+  it('keeps showing the Host value after refusal and lets the user retry', async () => {
+    let writable = false
+    const form = scriptedForm({ value: { ...SECTION, watchdogEnabled: true }, landed: () => writable })
+    const controller = new TeamPresetsController(scriptedContext(form.form))
+    await controller.setWatchdogEnabled(false)
+    expect(controller.store.getSnapshot()).toMatchObject({ watchdogEnabled: true, watchdogWrite: 'failed', failed: false })
+    writable = true
+    await controller.setWatchdogEnabled(false)
+    expect(controller.store.getSnapshot()).toMatchObject({ watchdogEnabled: false, watchdogWrite: 'saved' })
+    controller.dispose()
+  })
+
+  it('recognizes a committed change when the response was lost', async () => {
+    const form = scriptedForm({ value: { ...SECTION, watchdogEnabled: true } })
+    form.form.set = async () => {
+      form.replace({ value: { ...SECTION, watchdogEnabled: false } })
+      throw new Error('response lost')
+    }
+    const controller = new TeamPresetsController(scriptedContext(form.form))
+    await controller.setWatchdogEnabled(false)
+    expect(controller.store.getSnapshot()).toMatchObject({ watchdogEnabled: false, watchdogWrite: 'saved' })
+    controller.dispose()
+  })
+
+  it('admits no write when an older Host has no Watchdog field', async () => {
+    const form = scriptedForm({ value: SECTION })
+    const controller = new TeamPresetsController(scriptedContext(form.form))
+    await controller.setWatchdogEnabled(false)
+    expect(form.mutations).toEqual([])
+    expect(controller.store.getSnapshot().watchdogEnabled).toBeUndefined()
+    controller.dispose()
+  })
+
+  it('admits no write against a read-only document', async () => {
+    const form = scriptedForm({ value: { ...SECTION, watchdogEnabled: false }, writable: false })
+    const controller = new TeamPresetsController(scriptedContext(form.form))
+    await controller.setWatchdogEnabled(true)
+    expect(form.mutations).toEqual([])
+    expect(controller.store.getSnapshot().watchdogEnabled).toBe(false)
     controller.dispose()
   })
 })
@@ -2338,5 +2417,110 @@ describe('refusing to save an unnamed Team', () => {
   it('carries a placeholder the footer can fill with the offenders', () => {
     expect(en.teamNameRequired).toContain('{teams}')
     expect(zh.teamNameRequired).toContain('{teams}')
+  })
+})
+
+
+describe('record-based advisor settings', () => {
+  const entry = { provider: 'deepseek', model: 'deepseek-chat', thinkingEffort: 'high', enabled: true }
+
+  it('reads defaults and writes the mode independently of session gates', async () => {
+    const lane = scriptedForm({ value: { teams: [], selections: [], advisors: {}, advisorySessions: ['session-a'] } })
+    const controller = new TeamPresetsController(scriptedContext(lane.form))
+    expect(controller.store.getSnapshot()).toMatchObject({ advisors: {}, advisorsSupported: true, advisoryMode: 'tool' })
+    // The mode is the only advisory scalar: the deployment-wide gate is gone, so
+    // per-kind entries are the sole advisor switch.
+    expect(ADVISORY_SETTING_FIELDS).toEqual(['advisoryMode'])
+    await controller.inject().setAdvisoryMode('proactive')
+    expect(controller.store.getSnapshot()).toMatchObject({ advisorySessions: ['session-a'], advisoryMode: 'proactive', advisorySettingWrite: 'saved' })
+    expect(lane.mutations.at(-1)?.ops).toEqual([{ op: 'set', path: ['advisoryMode'], value: 'proactive' }])
+    await controller.inject().setAdvisoryMode('tool')
+    expect(controller.store.getSnapshot().advisoryMode).toBe('tool')
+    expect(lane.mutations.at(-1)?.ops).toEqual([{ op: 'set', path: ['advisoryMode'], value: 'tool' }])
+    controller.dispose()
+  })
+
+  it('replaces the whole kind entry and reads all three route fields back', async () => {
+    const lane = scriptedForm({ value: { teams: [], selections: [], advisors: { 'general-text': entry } } })
+    const document = scriptedDocument()
+    const controller = new TeamPresetsController(scriptedContext(lane.form, { document }))
+    const patch = { provider: 'other', model: 'model-b', thinkingEffort: 'low' }
+    expect(await controller.inject().setAdvisorEntry('general-text', patch)).toBe(true)
+    expect(document.calls).toEqual([{ revision: 4, ops: [{ op: 'set', path: ['advisors', 'general-text'], value: { ...entry, ...patch } }] }])
+    expect(controller.store.getSnapshot().advisors['general-text']).toEqual({ ...entry, ...patch })
+    expect(await controller.setAdvisorEntry('general-text', { enabled: false })).toBe(true)
+    expect(controller.store.getSnapshot().advisors['general-text']).toEqual({ ...entry, ...patch, enabled: false })
+    expect(lane.mutations).toHaveLength(0)
+    controller.dispose()
+  })
+
+  it('creates the first kind from an empty record with complete entry defaults', async () => {
+    const lane = scriptedForm({ value: { teams: [], selections: [], advisors: {} } })
+    const controller = new TeamPresetsController(scriptedContext(lane.form))
+    expect(await controller.setAdvisorEntry('general-text', { enabled: true })).toBe(true)
+    expect(controller.store.getSnapshot().advisors['general-text']).toEqual({ provider: '', model: '', thinkingEffort: '', enabled: true })
+    expect(await controller.setAdvisorEntry('unknown-kind', { enabled: true })).toBe(false)
+    controller.dispose()
+  })
+
+  it('rebuilds the entry against the recovered revision and preserves concurrent fields and other kinds', async () => {
+    const lane = scriptedForm({ value: { teams: [], selections: [], advisors: { 'general-text': entry } } })
+    const document = scriptedDocument()
+    document.refusals = 1
+    document.onRefusal = () => {
+      document.value = { teams: [], selections: [], advisors: { 'general-text': { ...entry, model: 'concurrent' }, future: { ...entry, enabled: false } } }
+    }
+    const controller = new TeamPresetsController(scriptedContext(lane.form, { document }))
+    expect(await controller.setAdvisorEntry('general-text', { enabled: false })).toBe(true)
+    expect(document.calls.map(call => call.revision)).toEqual([4, 5])
+    expect(document.calls[1]?.ops).toEqual([{ op: 'set', path: ['advisors', 'general-text'], value: { ...entry, model: 'concurrent', enabled: false } }])
+    expect(controller.store.getSnapshot().advisors).toEqual({ 'general-text': { ...entry, model: 'concurrent', enabled: false }, future: { ...entry, enabled: false } })
+    controller.dispose()
+  })
+
+  it('reports repeated refusal without projecting an unconfirmed route', async () => {
+    const lane = scriptedForm({ value: { teams: [], selections: [], advisors: { 'general-text': entry } } })
+    const document = scriptedDocument()
+    document.refusals = 2
+    const controller = new TeamPresetsController(scriptedContext(lane.form, { document }))
+    expect(await controller.setAdvisorEntry('general-text', { model: 'refused' })).toBe(false)
+    expect(document.calls).toHaveLength(2)
+    expect(controller.store.getSnapshot()).toMatchObject({ advisorWrite: 'failed', advisorPending: undefined, advisors: { 'general-text': entry } })
+    controller.dispose()
+  })
+
+  it('recovers from a transport rejection and retries using the stored entry', async () => {
+    const lane = scriptedForm({ value: { teams: [], selections: [], advisors: { 'general-text': entry } } })
+    const document = scriptedDocument()
+    document.rejections = 1
+    const controller = new TeamPresetsController(scriptedContext(lane.form, { document }))
+    expect(await controller.setAdvisorEntry('general-text', { thinkingEffort: 'low' })).toBe(true)
+    expect(document.calls).toHaveLength(2)
+    expect(controller.store.getSnapshot().advisors['general-text']?.thinkingEffort).toBe('low')
+    controller.dispose()
+  })
+
+  it.each([undefined, []])('does not offer record writes to an absent or retired array contract: %j', async (advisors) => {
+    const lane = scriptedForm({ value: { teams: [], selections: [], advisors } as TeamPresetsSection })
+    const document = scriptedDocument()
+    const controller = new TeamPresetsController(scriptedContext(lane.form, { document }))
+    expect(controller.store.getSnapshot().advisorsSupported).toBe(false)
+    expect(await controller.setAdvisorEntry('general-text', { enabled: true })).toBe(false)
+    expect(document.calls).toHaveLength(0)
+    controller.dispose()
+  })
+
+  it('keeps mode and kind values unchanged in read-only documents', async () => {
+    const lane = scriptedForm({ writable: false, value: { teams: [], selections: [], advisors: {} } })
+    const document = scriptedDocument()
+    const controller = new TeamPresetsController(scriptedContext(lane.form, { document }))
+    // A read-only document refuses the write before it ever reaches the wire, so
+    // nothing is published as saved or failed and the stored value stands.
+    await controller.setAdvisoryMode('proactive')
+    expect(controller.store.getSnapshot()).toMatchObject({ advisoryMode: 'tool', advisorySettingWrite: 'idle' })
+    expect(await controller.setAdvisorEntry('general-text', { enabled: true })).toBe(false)
+    expect(document.calls).toHaveLength(0)
+    expect(lane.mutations).toHaveLength(0)
+    controller.dispose()
   })
 })

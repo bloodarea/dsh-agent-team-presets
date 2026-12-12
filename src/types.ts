@@ -90,12 +90,65 @@ export type TeamSelectionRecord = {
   roleId?: string
 }
 
+/**
+ * The advisor kinds this plugin ships.
+ *
+ * A kind is a plugin capability, not user data: the plugin owns the instruction
+ * set, the capture rules, and every runtime default behind it, and a
+ * configuration document can only switch it on and pick its route. Exactly one
+ * configuration instance exists per kind, so a user never creates, renames, or
+ * removes an advisor. Phase one ships only the general text advisor; a later
+ * kind is added in code and appears here automatically.
+ */
+export type AdvisorKind = 'general-text'
+
+/**
+ * How advisor consultation joins the work in a Session.
+ *
+ * `tool` offers the main Agent the consultation tool and lets it decide when to
+ * ask. `proactive` offers no tool: the Runtime reviews at its own step interval
+ * and before the final answer. The two are mutually exclusive, matching the
+ * upstream design — there is deliberately no combined mode.
+ */
+export type AdvisorMode = 'tool' | 'proactive'
+
+/**
+ * The one configuration instance of one advisor kind.
+ *
+ * Everything a user may decide about an advisor: whether it is on, and which
+ * model resource answers for it. The kind's instruction set, capture rules,
+ * timeout, and budgets belong to the plugin and are never stored here.
+ */
+export type AdvisorEntry = {
+  /** Model provider the consultation runs on, independent of the main Agent. */
+  provider: string
+  /** Model id on that provider. */
+  model: string
+  /** Reasoning effort for this route; empty uses the adapter default. */
+  thinkingEffort: string
+  /** Whether this advisor kind may be consulted at all. */
+  enabled: boolean
+}
+
 /** The user-owned Team preset section this plugin projects to the browser. */
 export type TeamPresetsSection = {
   /** Every configured Team preset. */
   teams: readonly TeamPreset[]
   /** Every Session's active Team preset. */
   selections: readonly TeamSelectionRecord[]
+  /**
+   * Sessions whose Advisory team consultation is switched on.
+   *
+   * Older settings responses may omit this field; a Session absent from it has
+   * consultation off.
+   */
+  advisorySessions?: readonly string[]
+  /** Per-kind advisor configuration; one entry per kind the plugin ships. */
+  advisors?: Readonly<Record<string, AdvisorEntry>>
+  /** How consultation joins the work: on demand, or by Runtime review. */
+  advisoryMode?: AdvisorMode
+  /** Whether Watchdog is enabled. Older settings responses may omit this field. */
+  watchdogEnabled?: boolean
 }
 
 /** One tool a Team member's allow-list may name. */

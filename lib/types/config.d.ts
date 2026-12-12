@@ -1,14 +1,23 @@
 /**
  * Live Host configuration of the Agent Team presets plugin.
  *
- * Both fields are volatile, so a Settings write commits into the running
- * references without remounting the plugin and emits `loader/volatile-update`
+ * Volatile settings writes commit into the running references without
+ * remounting the plugin and emit `loader/volatile-update`
  * to this fiber's context.
  * @module dsh-agent-team-presets/config
  */
 import type { Volatile } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
-import type { TeamCaptainPreset, TeamCategory, TeamCategoryAssignment, TeamPreset, TeamSelectionRecord } from './types.ts';
+import type { AdvisorEntry, AdvisorKind, AdvisorMode, TeamCaptainPreset, TeamCategory, TeamCategoryAssignment, TeamPreset, TeamSelectionRecord } from './types.ts';
+/** Advisor kind identities this plugin defines; see {@link AdvisorKind}. */
+export declare const ADVISOR_TYPES: readonly ["general-text"];
+/**
+ * Consultation modes this plugin offers; see {@link AdvisorMode}.
+ *
+ * Mutually exclusive by design: there is deliberately no combined mode, so the
+ * two ways an advisor can join the work never both run in one Session.
+ */
+export declare const ADVISOR_MODES: readonly ["tool", "proactive"];
 /** Captain members that named a route before the Session owned the model. */
 export declare const LEGACY_CAPTAIN_ROUTE_KEYS: readonly ["provider", "model", "reasoningEffort"];
 /**
@@ -38,6 +47,35 @@ export interface Config {
     teams: Volatile<TeamPreset[]>;
     /** Every Session's active Team preset. */
     selections: Volatile<TeamSelectionRecord[]>;
+    /**
+     * Sessions whose Advisory team consultation is switched on.
+     *
+     * A run-time gate owned by the composer's model menu, not a stored Team
+     * definition: the Settings page configures what the Advisory team is, and this
+     * list decides which Sessions may start it. Kept as identities rather than a
+     * flag on the selection record because consultation is independent of which
+     * Team leads the Session.
+     */
+    advisorySessions: Volatile<string[]>;
+    /**
+     * Whether the advisor capability is switched on for this deployment.
+     *
+     * The outer gate: while it is off no Session may consult, no review runs, and
+     * the consultation skill is not advertised. A Session's own gate narrows this
+     * further; it can never widen it.
+     */
+    /**
+     * Per-kind advisor configuration, keyed by kind.
+     *
+     * One entry per advisor kind the plugin ships. A kind absent from this map is
+     * treated as not configured, which is what a freshly upgraded document looks
+     * like before the user picks a route.
+     */
+    advisors: Volatile<Partial<Record<AdvisorKind, AdvisorEntry>>>;
+    /** How consultation joins the work: on demand, or by Runtime review. */
+    advisoryMode: Volatile<AdvisorMode>;
+    /** Whether Watchdog is active for Team preset sessions. */
+    watchdogEnabled: Volatile<boolean>;
     /**
      * Identities of the shipped default presets this deployment has been offered.
      *
@@ -180,6 +218,20 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         teamId: z<string, string, "defined">;
         roleId: z<string, string, "plain">;
     }>>[]>, "volatile-defined">;
+    advisorySessions: z<NoInfer<string[]>, NoInfer<string[]>, "volatile-defined">;
+    advisors: z<NoInfer<any[] | import("@deepseek-ai/cosmokit").Dict<{
+        provider?: string | null;
+        model?: string | null;
+        thinkingEffort?: string | null;
+        enabled?: boolean | null;
+    } & import("@deepseek-ai/cosmokit").Dict, "general-text">>, NoInfer<import("@deepseek-ai/cosmokit").Dict<Schemastery.ObjectT<NoInfer<{
+        provider: z<string, string, "defined">;
+        model: z<string, string, "defined">;
+        thinkingEffort: z<string, string, "defined">;
+        enabled: z<boolean, boolean, "defined">;
+    }>>, "general-text"> | Partial<Record<"general-text", AdvisorEntry>>>, "volatile-defined">;
+    advisoryMode: z<"tool" | "proactive", "tool" | "proactive", "volatile-defined">;
+    watchdogEnabled: z<boolean, boolean, "volatile-defined">;
     seededDefaults: z<NoInfer<string[]>, NoInfer<string[]>, "volatile-defined">;
     freshProvider: z<string, string, "defined">;
     forkProvider: z<string, string, "defined">;
@@ -308,6 +360,20 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         teamId: z<string, string, "defined">;
         roleId: z<string, string, "plain">;
     }>>[]>, "volatile-defined">;
+    advisorySessions: z<NoInfer<string[]>, NoInfer<string[]>, "volatile-defined">;
+    advisors: z<NoInfer<any[] | import("@deepseek-ai/cosmokit").Dict<{
+        provider?: string | null;
+        model?: string | null;
+        thinkingEffort?: string | null;
+        enabled?: boolean | null;
+    } & import("@deepseek-ai/cosmokit").Dict, "general-text">>, NoInfer<import("@deepseek-ai/cosmokit").Dict<Schemastery.ObjectT<NoInfer<{
+        provider: z<string, string, "defined">;
+        model: z<string, string, "defined">;
+        thinkingEffort: z<string, string, "defined">;
+        enabled: z<boolean, boolean, "defined">;
+    }>>, "general-text"> | Partial<Record<"general-text", AdvisorEntry>>>, "volatile-defined">;
+    advisoryMode: z<"tool" | "proactive", "tool" | "proactive", "volatile-defined">;
+    watchdogEnabled: z<boolean, boolean, "volatile-defined">;
     seededDefaults: z<NoInfer<string[]>, NoInfer<string[]>, "volatile-defined">;
     freshProvider: z<string, string, "defined">;
     forkProvider: z<string, string, "defined">;

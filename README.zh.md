@@ -69,7 +69,7 @@ DeepSeek Harness 本身已提供多智能体协作的 Agent Teams；在本插件
 - **成员执行所需的持久存储与支持恢复执行的子智能体后端**；默认后端名为 `spawn` 和 `fork`。
 - 自定义工具白名单有自己的执行模型，见[工具权限与安全](docs/reference/tools-and-permissions.zh.md)。
 
-插件版本（`0.3.6`）和 Harness 版本（如 `0.2.2-rc.5`）是不同的版本线。
+插件版本（`0.3.7`）和 Harness 版本（如 `0.2.2-rc.5`）是不同的版本线。
 
 ### 安装
 
@@ -126,7 +126,7 @@ README 是入口。下面每份文档都随包发布，只有图文走查是仓�
 <a id="release-notes"></a>
 ## 发布说明
 
-最新标签版本 **v0.3.6** 去掉了客户端包里从未使用的 61 张 zod 语种表——四个产物合计减少 791 kB，其中 `lib/client.js` 单文件降 20.2%；导入时若角色名无法直接作为召唤 target，会明确列出每个成员实际使用的 target，不再静默降级；同时为工程治理团队补上基础设施技能绑定。完整记录与产物见 [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) 页面。
+最新标签版本 **v0.3.7** 把顾问团队改为插件内置的固定顾问类型：在设置页为每种类型单独启用并配置提供商、模型和思考强度，会话门控仍留在模型选择器浮层，介入方式二选一——主模型按需调用或 Runtime 定期审阅，不再同时存在。新增内置 `advisor-consultation` 技能，指导 Agent 判断何时值得为一次第二意见花掉一次模型调用。Team Watchdog 新增空等检测：团队一旦没有有效执行活动就唤醒正在等待的队长；任务判定改为读取宿主自身的 `ready` 标记，避免把被依赖阻塞的任务误当成待派工；并把成员失败分为额度耗尽、限流、上游临时故障、执行预算耗尽、配置权限五类，按任务累计有上限的恢复预算，告诉队长该重试、换路由、换执行者还是停止，而不是一次报错就放弃委派。完整记录与产物见 [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) 页面。
 
 <a id="further-exploration"></a>
 ## 相关资源

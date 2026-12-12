@@ -122,3 +122,70 @@ license texts are shipped beside them under `assets/card-patches/licenses/`.
    Changes: a new client module registers an optional
    `betterSidebarAgentCardBadges` registry, and the tasks graph and tasks tree
    render components registered with it. No other behaviour was changed.
+
+Advisor team runtime (adapted from MiniMax Code CLI)
+===================================================
+
+The Advisor runtime in this plugin (`src/advisor/`) is a DeepSeek Harness
+adaptation of the Advisor subsystem in MiniMax Code CLI:
+
+  MiniMax Code
+  https://github.com/MiniMax-AI/MiniMax-Code
+  vendored at `references/minimax-code`
+
+Adapted concepts and derived prompt structure:
+
+  - `consult_advisor` tool, advisor context capture, second-model consultation,
+    proactive step-interval review, and pre-delivery final review
+  - general text advisor and review system prompts
+
+These are re-implementations against DeepSeek Harness APIs, not copies of the
+upstream runtime: the upstream Mavis/Pi runtime, provider manager, and TUI are
+not included, and the tool takes an explicit advisor/question argument set
+instead of the upstream zero-argument convention.
+
+Where each mechanism came from (upstream path -> this plugin):
+
+  - `packages/local-runtime-v2/src/application/session/advisor-tool.ts`
+    -> `src/advisor/tool.ts`, `src/advisor/runtime.ts`
+    (tool entry, consultation call, nine-outcome settlement, 5-minute bound)
+  - `.../advisor-capture.ts` and `.../advisor-transcript.ts`
+    -> `src/advisor/capture.ts`
+    (which messages are captured, head+tail budgeting, omission marker)
+  - `.../advisor-review.ts`
+    -> `src/advisor/review.ts`, `src/advisor/review-state.ts`
+    (step-interval trigger, pre-delivery review, follow-up vs hidden injection)
+  - `.../model-provider-advisor.ts`
+    -> `src/advisor/runtime.ts`
+    (one request, no tools, reasoning effort forwarded)
+  - `packages/config/src/advisor-config.ts` and `advisor-switch.ts`
+    -> `src/config.ts`, `src/types.ts`
+    (mode, review interval default 10, per-advisor route and budgets)
+
+Deliberately not carried over: the zero-argument tool convention (this plugin
+takes an explicit advisor and question), the provider manager (DeepSeek Harness
+already owns model routing), and every Mavis/Pi-specific runtime hook.
+
+Upstream material is licensed under the MIT License, reproduced below.
+
+MIT License
+
+Copyright (c) 2026 MiniMax Code
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

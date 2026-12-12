@@ -1,8 +1,8 @@
 /**
  * Live Host configuration of the Agent Team presets plugin.
  *
- * Both fields are volatile, so a Settings write commits into the running
- * references without remounting the plugin and emits `loader/volatile-update`
+ * Volatile settings writes commit into the running references without
+ * remounting the plugin and emit `loader/volatile-update`
  * to this fiber's context.
  * @module dsh-agent-team-presets/config
  */
@@ -10,8 +10,10 @@
 import type { Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { toolMode } from './presets.ts'
+import { ADVISOR_KIND_IDS } from './advisor/kinds.ts'
 import type {
-  TeamCaptainPreset, TeamCategory, TeamCategoryAssignment, TeamPreset, TeamSelectionRecord,
+  AdvisorEntry, AdvisorKind, AdvisorMode, TeamCaptainPreset, TeamCategory, TeamCategoryAssignment,
+  TeamPreset, TeamSelectionRecord,
 } from './types.ts'
 
 /** Fields every Team slot stores, whether it is the captain or one member. */
@@ -35,6 +37,61 @@ const memberSchema = z.object({
   model: z.string().default(''),
   reasoningEffort: z.string().default(''),
 })
+
+/** Advisor kind identities this plugin defines; see {@link AdvisorKind}. */
+export const ADVISOR_TYPES = ADVISOR_KIND_IDS
+
+/**
+ * Consultation modes this plugin offers; see {@link AdvisorMode}.
+ *
+ * Mutually exclusive by design: there is deliberately no combined mode, so the
+ * two ways an advisor can join the work never both run in one Session.
+ */
+export const ADVISOR_MODES = ['tool', 'proactive'] as const
+
+/**
+ * The one configuration instance of one advisor kind, as the document stores it.
+ *
+ * Only what a user decides: whether the kind is on, and which model resource
+ * answers for it. The kind's instructions and runtime budgets are plugin code.
+ */
+const advisorEntrySchema = z.object({
+  provider: z.string().default(''),
+  model: z.string().default(''),
+  thinkingEffort: z.string().default(''),
+  enabled: z.boolean().default(false),
+})
+
+/**
+ * Per-kind advisor configuration, with a migration from the old member list.
+ *
+ * Keyed by kind rather than a list, so the invariant "one instance per kind" is
+ * structural: a document cannot hold two entries for the same advisor, and a
+ * kind the plugin does not ship is dropped on read instead of becoming a row
+ * the page would have to reject.
+ *
+ * A document written by the member-based version holds an ARRAY here. Reading it
+ * through the new shape alone would silently drop the user's route and leave the
+ * advisor looking unconfigured, so the legacy array is migrated on read: its
+ * first enabled general-text member supplies the route, and every other member
+ * is discarded along with the member model itself.
+ */
+/**
+ * Per-kind advisor configuration.
+ *
+ * Keyed by kind rather than a list, so the invariant "one instance per kind" is
+ * structural: a document cannot hold two entries for the same advisor, and a
+ * kind the plugin does not ship is dropped on read instead of becoming a row
+ * the page would have to reject.
+ */
+const advisorsSchema = z.union([
+  z.dict(advisorEntrySchema, z.union(ADVISOR_KIND_IDS)),
+  // The member-list version stored an array here. An empty one carries no route
+  // to keep, and refusing it would fail the whole activation for a document
+  // that says nothing — so it reads as "no advisor configured".
+  z.transform(z.array(z.any()), (): Partial<Record<AdvisorKind, AdvisorEntry>> => ({})),
+]).default({})
+
 
 /**
  * Display-only discovery metadata.
@@ -126,6 +183,35 @@ export interface Config {
   /** Every Session's active Team preset. */
   selections: Volatile<TeamSelectionRecord[]>
   /**
+   * Sessions whose Advisory team consultation is switched on.
+   *
+   * A run-time gate owned by the composer's model menu, not a stored Team
+   * definition: the Settings page configures what the Advisory team is, and this
+   * list decides which Sessions may start it. Kept as identities rather than a
+   * flag on the selection record because consultation is independent of which
+   * Team leads the Session.
+   */
+  advisorySessions: Volatile<string[]>
+  /**
+   * Whether the advisor capability is switched on for this deployment.
+   *
+   * The outer gate: while it is off no Session may consult, no review runs, and
+   * the consultation skill is not advertised. A Session's own gate narrows this
+   * further; it can never widen it.
+   */
+  /**
+   * Per-kind advisor configuration, keyed by kind.
+   *
+   * One entry per advisor kind the plugin ships. A kind absent from this map is
+   * treated as not configured, which is what a freshly upgraded document looks
+   * like before the user picks a route.
+   */
+  advisors: Volatile<Partial<Record<AdvisorKind, AdvisorEntry>>>
+  /** How consultation joins the work: on demand, or by Runtime review. */
+  advisoryMode: Volatile<AdvisorMode>
+  /** Whether Watchdog is active for Team preset sessions. */
+  watchdogEnabled: Volatile<boolean>
+  /**
    * Identities of the shipped default presets this deployment has been offered.
    *
    * A shipped preset is recorded here once, when the deployment first held it —
@@ -163,6 +249,10 @@ export interface Config {
 export const Config = z.object({
   teams: z.array(teamSchema).default([]).volatile(),
   selections: z.array(selectionSchema).default([]).volatile(),
+  advisorySessions: z.array(z.string()).default([]).volatile(),
+  advisors: advisorsSchema.volatile(),
+  advisoryMode: z.union(ADVISOR_MODES).default('tool').volatile(),
+  watchdogEnabled: z.boolean().default(true).volatile(),
   // Volatile because it is written beside `teams` in the one startup pass that
   // installs the shipped defaults: a settings write may only carry volatile
   // fields, and a second writer on the same document would race the first.

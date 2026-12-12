@@ -29,6 +29,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { randomUUID } from 'node:crypto'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { factsOfError } from './failure-classify.ts'
+import type { FailureFacts } from './failure-classify.ts'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { PERSONA_PREFIX_SECTION } from '@deepseek-ai/dsh-system-prompt'
 import { foldSubagentDescriptor } from '@deepseek-ai/dsh-subagent'
@@ -153,6 +155,14 @@ export class MemberRuntime {
    * error name it instead of sending the captain hunting for a routing fault.
    */
   private readonly failures = new Map<string, string>()
+  /**
+   * The same failures, kept as normalized facts rather than prose.
+   *
+   * The string form is what a spawn refusal quotes; the structured form is what
+   * the Watchdog classifies. Keeping both means a coarse read does not throw away
+   * the code and status the recovery decision needs.
+   */
+  private readonly failureFacts = new Map<string, FailureFacts>()
   /** Live creations this activation started, so teardown can stop exactly them. */
   private readonly activations = new Set<SubagentActivation>()
   /** Whole member-creation transactions admitted by this activation. */
@@ -205,7 +215,9 @@ export class MemberRuntime {
     if (this.closed) return { kind: 'refused', reason: NO_ADMISSION_REASON }
     if (state.kind !== 'ready') return { kind: 'refused', reason: state.reason }
     const existing = state.store.get(intent.root.id, intent.target)
-    this.failures.delete(failureKey(intent.root.id, intent.target))
+    const failedKey = failureKey(intent.root.id, intent.target)
+    this.failures.delete(failedKey)
+    this.failureFacts.delete(failedKey)
     if (existing !== undefined && existing.lifecycle === 'bound') {
       return {
         kind: 'refused',
@@ -336,7 +348,9 @@ export class MemberRuntime {
     // partial install and the caller vetoes creation, so no member ever runs
     // under a half-applied policy.
     const observeFailure = agent.ctx.on('agent/error', ({ error }) => {
-      this.failures.set(failureKey(membership.root.id, membership.name), String(error))
+      const key = failureKey(membership.root.id, membership.name)
+      this.failures.set(key, String(error))
+      this.failureFacts.set(key, factsOfError(error))
     })
     let dispose: () => void
     try {
@@ -365,6 +379,19 @@ export class MemberRuntime {
    */
   failureOf(rootSessionId: string, memberName: string): string | undefined {
     return this.failures.get(failureKey(rootSessionId, memberName))
+  }
+
+  /**
+   * Read the newest failure one member's own turn reported, as normalized facts.
+   *
+   * This is the classification input; `failureOf` stays the human-readable form
+   * used in a spawn refusal.
+   * @param rootSessionId - the Team Lead Session identity.
+   * @param memberName - the exact teammate target.
+   * @returns the captured facts, or undefined when the member reported none.
+   */
+  failureFactsOf(rootSessionId: string, memberName: string): FailureFacts | undefined {
+    return this.failureFacts.get(failureKey(rootSessionId, memberName))
   }
 
   /**
@@ -564,6 +591,7 @@ export class MemberRuntime {
   async close(): Promise<void> {
     await this.closeAdmission()
     this.failures.clear()
+    this.failureFacts.clear()
     const state = this.state
     this.state = undefined
     if (state?.kind === 'ready') await state.store.close()

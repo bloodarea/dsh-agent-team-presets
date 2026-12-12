@@ -75,6 +75,11 @@ const ALLOWED_TOKENS: ReadonlySet<string> = new Set([
   '--dsw-alias-interactive-bg-hover',
   '--dsw-alias-interactive-bg-active',
   '--dsw-focus-ring-color',
+  // Host Switch tokens from ui-theme/styles/{design-platform,focus}.css in rc.5.
+  '--dsw-focus-ring-width',
+  '--dsw-alias-brand-primary',
+  '--dsw-alias-switch-thumb',
+  '--dsw-alias-label-primary-foreground',
   // semantic
   '--dsw-alias-state-business-primary',
   '--dsw-alias-state-business-tertiary',

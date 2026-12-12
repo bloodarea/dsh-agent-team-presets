@@ -19,6 +19,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
+import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import type { SettingsPathOp } from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-config-editor'
 
@@ -100,6 +101,8 @@ interface ProductionProfileOptions {
   readonly profile: string
   /** Test overlay files applied above the shipped bundle layers. */
   readonly overlayPaths: readonly string[]
+  /** Optional host setup before any composed entry mounts. */
+  readonly prepare?: (ctx: Context) => Promise<void> | void
 }
 
 /** The production-profile boot helper. */
@@ -238,6 +241,10 @@ const ctx = await bootProductionProfile({
   binName: 'agent-team-presets-settings-write',
   profile: PROFILE,
   overlayPaths: [configPath],
+  // The shipped bundles declare the working-directory and subagent layers but
+  // no filesystem backend: a real `dsh` launch inserts this host plugin, and the
+  // plugin under test cannot activate without the `fs` service it provides.
+  prepare: async prepared => { await prepared.plugin(LocalFileSystem) },
 })
 console.error('settings-write startup: profile ready after ' + (Date.now() - startupBegan) + 'ms')
 

@@ -18,12 +18,15 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ComposerTeamSelect } from './ComposerTeamSelect.tsx'
+import { AdvisoryModeToggle } from './AdvisoryModeToggle.tsx'
+import type { AdvisoryModeToggleInjected } from './AdvisoryModeToggle.tsx'
 import { TeamRosterAction } from './TeamRosterAction.tsx'
 import { registerAgentCardBadgeAdapters } from './agent-card-badges.tsx'
 import { teamAppearance } from './appearance.ts'
 import type { RosterAppearanceRegistry } from './appearance.ts'
 import { TeamPresetsSection } from './TeamPresetsSection.tsx'
 import { TeamPresetsController, TEAM_PRESETS_NS } from './team-presets-controller.ts'
+import type { TeamPresetsInjected } from './team-presets-controller.ts'
 import { TeamSkillsController } from './team-skills-controller.ts'
 import { CardPatchesController } from './card-patches-controller.ts'
 import { en, NS, zh } from './locales.ts'
@@ -205,4 +208,26 @@ function registerUi(ctx: ClientContext, skills: TeamSkillsController, cardPatche
     locale: NS,
     inject: () => ({ ...controller.inject(), skills }),
   }, ComposerTeamSelect)), 'agent-team-presets: composer control')
+
+  // The model menu's Advisory gate sits directly after the official Agent
+  // teamwork switch, which is the list this row continues. The official switch
+  // registers without an explicit order, so a positive order places this row
+  // after it and before any later entry.
+  ctx.effect(() => ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
+    name: 'conversation.input.model.options',
+    id: 'agent-team-presets-advisory',
+    order: 10,
+    locale: NS,
+    inject: (sessionId): AdvisoryModeToggleInjected & TeamPresetsInjected => ({
+      ...controller.inject(),
+      requestAdvisoryEnabled: async (enabled) => {
+        const target = String(sessionId)
+        await controller.setAdvisoryEnabled(target, enabled)
+        // The store is the Host-confirmed value, so the answer comes from what
+        // was actually stored rather than from the call having returned.
+        const landed = controller.store.getSnapshot().advisorySessions.includes(target) === enabled
+        return landed ? null : t('advisorySaveFailed')
+      },
+    }),
+  }, AdvisoryModeToggle)), 'agent-team-presets: advisory gate')
 }

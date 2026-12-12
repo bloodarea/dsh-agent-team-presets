@@ -1,0 +1,84 @@
+/*
+ * The model menu's Advisory row.
+ *
+ * Sizes are copied from the official Agent teamwork switch in
+ * `@deepseek-ai/dsh-client-ui-agent-team` so the two rows read as one list: the
+ * same 34px minimum, 8px horizontal padding, and a hit target extended over the
+ * row without nesting the information button. Colors resolve through
+ * `--dsw-alias-*` tokens only, so both themes follow the Harness skin.
+ */
+
+.panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hint {
+  margin: 4px 8px 8px;
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+
+.failure {
+  margin: 4px 8px 8px;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: var(--dsw-radius-md);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.infoButton {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--dsw-alias-label-caption);
+}
+
+/* Extend the native switch hit target without nesting the information button. */
+.row .toggle {
+  position: static;
+}
+
+.toggle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--dsw-radius-md);
+}
+
+.row:has(.toggle:focus-visible) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+@media (hover: hover) {
+  .row:has(.toggle:not(:disabled)):hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}

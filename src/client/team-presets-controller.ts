@@ -34,7 +34,9 @@ import type { OfficialSkillTransfer, TeamPresetImportFailure, TeamPresetTransfer
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TeamRosterValue } from '../types.ts'
 import { liveAssignments } from '../team-search.ts'
+import { advisorKindOf } from '../advisor/kinds.ts'
 import type {
+  AdvisorEntry, AdvisorMode,
   TeamAgentPreset, TeamCaptainPreset, TeamCategory, TeamCategoryAssignment, TeamExecutionRow, TeamExecutionState,
   TeamPreset, TeamPresetsSection, TeamSkillAssetView, ToolChoice,
 } from '../types.ts'
@@ -84,6 +86,35 @@ export interface TeamPresetsState {
   readonly teams: readonly TeamPreset[]
   /** Every Session's stored Team selection. */
   readonly selections: readonly TeamSelectionRecordView[]
+  /** The Host-confirmed global Watchdog setting, when the namespace exposes it. */
+  readonly watchdogEnabled: boolean | undefined
+  /** Result of the most recent attempt to change the Watchdog setting. */
+  readonly watchdogWrite: 'idle' | 'saving' | 'saved' | 'failed'
+  /**
+   * Sessions whose Advisory team consultation is switched on.
+   *
+   * A run-time gate the composer's model menu owns; the Settings page decides
+   * what the Advisory team is, this decides whether a Session may consult it.
+   */
+  readonly advisorySessions: readonly string[]
+  /** Result of the most recent attempt to change one Session's Advisory gate. */
+  readonly advisoryWrite: 'idle' | 'saving' | 'saved' | 'failed'
+  /** The Session whose Advisory gate write is crossing the wire, if any. */
+  readonly advisoryPending: string | undefined
+  /** Per-kind routes and enablement, confirmed by the Host. */
+  readonly advisors: Readonly<Record<string, AdvisorEntry>>
+  /** Whether the stored document exposes the record-based advisor contract. */
+  readonly advisorsSupported: boolean
+  /** How consultation is offered. */
+  readonly advisoryMode: AdvisorMode
+  /** Result of the most recent advisor entry write, until the next attempt. */
+  readonly advisorWrite: AdvisorWriteState
+  /** The advisor kind whose write is crossing the wire, if any. */
+  readonly advisorPending: string | undefined
+  /** Result of the most recent advisory scalar write, until the next attempt. */
+  readonly advisorySettingWrite: AdvisorWriteState
+  /** The advisory scalar field whose write is crossing the wire, if any. */
+  readonly advisorySettingPending: AdvisorySettingField | undefined
   /** Whether the page holds edits a save would write. */
   readonly dirty: boolean
   /** How the last restore of the shipped default presets resolved, until the user acts again. */
@@ -192,6 +223,55 @@ export interface CategoryWriteFailure {
   readonly kind: 'unavailable' | 'refused' | 'failed'
   /** The Host's own refusal text, or the transport failure, when one exists. */
   readonly detail: string | undefined
+}
+
+/**
+ * One immediate-write status the advisor page reports.
+ *
+ * The advisor configuration is written one field at a time rather than staged
+ * into the Team draft, so each surface names its own attempt: a kind edit and
+ * a mode edit are different clicks, and one failure must not be reported as
+ * the other's.
+ */
+export type AdvisorWriteState = 'idle' | 'saving' | 'saved' | 'failed'
+
+/**
+ * The advisory scalars this page writes through the shared form.
+ *
+ * Every one of them is a single namespace field, so the shared form's own
+ * `set` carries the write, its revision fence, and its recovery read.
+ */
+export type AdvisorySettingField = 'advisoryMode'
+
+/** Immediate advisor settings; runtime budgets are owned by the kind registry. */
+export const ADVISORY_SETTING_FIELDS: readonly AdvisorySettingField[] = ['advisoryMode']
+
+/** Modes this release offers, in display order. */
+export const ADVISOR_MODES: readonly AdvisorMode[] = ['tool', 'proactive']
+
+/** Narrow a record without accepting the retired member-array shape. */
+function advisorEntries(value: unknown): Record<string, AdvisorEntry> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const entries: Record<string, AdvisorEntry> = {}
+  for (const [kind, raw] of Object.entries(value)) {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue
+    const row = raw as Record<string, unknown>
+    const text = (field: unknown): string => typeof field === 'string' ? field : ''
+    entries[kind] = {
+      provider: text(row.provider), model: text(row.model),
+      thinkingEffort: text(row.thinkingEffort), enabled: row.enabled === true,
+    }
+  }
+  return entries
+}
+
+/**
+ * Read one stored mode, falling back to the schema default.
+ * @param value - the raw stored field.
+ * @returns the mode the page offers, always one of {@link ADVISOR_MODES}.
+ */
+function advisoryModeOf(value: unknown): AdvisorMode {
+  return ADVISOR_MODES.find(mode => mode === value) ?? 'tool'
 }
 
 /**
@@ -454,6 +534,15 @@ function projectImport(
  * which is what lets the page report the problem instead of hiding it.
  */
 interface StoredSection {
+  /** Whether Watchdog is enabled in the stored settings. */
+  readonly watchdogEnabled: boolean | undefined
+  /** Sessions whose Advisory team consultation is switched on. */
+  readonly advisorySessions: readonly string[]
+  /** Global advisor availability. */
+  /** The kind record, or undefined for an incompatible older Host. */
+  readonly advisors: Readonly<Record<string, AdvisorEntry>> | undefined
+  /** How consultation is offered. */
+  readonly advisoryMode: AdvisorMode
   /** Every configured Team preset. */
   readonly teams: readonly TeamPreset[]
   /** Every Session's active Team preset. */
@@ -533,6 +622,10 @@ function sectionOf(value: unknown): StoredSection | undefined {
   const section = value as {
     teams?: unknown
     selections?: unknown
+    advisorySessions?: unknown
+    advisors?: unknown
+    advisoryMode?: unknown
+    watchdogEnabled?: unknown
     categories?: unknown
     teamCategories?: unknown
   }
@@ -550,6 +643,12 @@ function sectionOf(value: unknown): StoredSection | undefined {
   return {
     teams,
     selections: Array.isArray(section.selections) ? section.selections as TeamSelectionRecordView[] : [],
+    advisorySessions: Array.isArray(section.advisorySessions)
+      ? section.advisorySessions.filter((id): id is string => typeof id === 'string')
+      : [],
+    advisors: advisorEntries(section.advisors),
+    advisoryMode: advisoryModeOf(section.advisoryMode),
+    watchdogEnabled: typeof section.watchdogEnabled === 'boolean' ? section.watchdogEnabled : undefined,
     categories: categoryRows(section.categories),
     teamCategories: assignmentRows(section.teamCategories),
   }
@@ -747,6 +846,19 @@ export class TeamPresetsController {
   private categorySaving = false
   /** The last category write this client could not complete, until the next attempt. */
   private categoryFailure: CategoryWriteFailure | undefined
+  private watchdogWrite: TeamPresetsState['watchdogWrite'] = 'idle'
+  /** Result of the most recent Advisory gate write, until the next attempt. */
+  private advisoryWrite: TeamPresetsState['advisoryWrite'] = 'idle'
+  /** The Session whose Advisory gate write is crossing the wire, if any. */
+  private advisoryPending: string | undefined
+  /** Result of the most recent advisor entry write, until the next attempt. */
+  private advisorWrite: AdvisorWriteState = 'idle'
+  /** The advisor kind whose write is crossing the wire, if any. */
+  private advisorPending: string | undefined
+  /** Result of the most recent advisory scalar write, until the next attempt. */
+  private advisorySettingWrite: AdvisorWriteState = 'idle'
+  /** The advisory scalar field whose write is crossing the wire, if any. */
+  private advisorySettingPending: AdvisorySettingField | undefined
   /** Whether a write this page started is still crossing the wire. */
   private saving = false
   /** Stream health of the Host execution state, and the frames it delivered. */
@@ -802,6 +914,18 @@ export class TeamPresetsController {
       failed: false,
       teams: this.visibleTeams(),
       selections: stored?.selections ?? [],
+      watchdogEnabled: stored?.watchdogEnabled,
+      watchdogWrite: this.watchdogWrite,
+      advisorySessions: stored?.advisorySessions ?? [],
+      advisoryWrite: this.advisoryWrite,
+      advisoryPending: this.advisoryPending,
+      advisors: stored?.advisors ?? {},
+      advisorsSupported: stored?.advisors !== undefined,
+      advisoryMode: stored?.advisoryMode ?? 'tool',
+      advisorWrite: this.advisorWrite,
+      advisorPending: this.advisorPending,
+      advisorySettingWrite: this.advisorySettingWrite,
+      advisorySettingPending: this.advisorySettingPending,
       dirty: this.draft !== undefined,
       externalUpdate: this.externalUpdate,
       defaults: this.defaultsRestore,
@@ -862,13 +986,16 @@ export class TeamPresetsController {
     const mirrored = this.mirror.getSnapshot()
     if (mirrored.view !== undefined) return sectionOf(this.namespaceView()?.value)
     const accepted = this.form.getSnapshot().value
-    // The form value carries only the two fields its own schema declares, so a
-    // document reached through the form alone has no categories: they are local
-    // UI data the Host schema stores beside the Teams, and the mirror is the
-    // only reader that can see them.
-    return accepted === undefined
-      ? undefined
-      : { teams: accepted.teams, selections: accepted.selections, categories: [], teamCategories: [] }
+    return accepted === undefined ? undefined : {
+      teams: accepted.teams,
+      selections: accepted.selections,
+      advisorySessions: [...accepted.advisorySessions ?? []],
+      advisors: advisorEntries(accepted.advisors),
+      advisoryMode: advisoryModeOf(accepted.advisoryMode),
+      watchdogEnabled: accepted.watchdogEnabled,
+      categories: [],
+      teamCategories: [],
+    }
   }
 
   /**
@@ -1036,6 +1163,10 @@ export class TeamPresetsController {
       },
       save: () => this.save(),
       discard: () => { this.discard() },
+      setWatchdogEnabled: enabled => this.setWatchdogEnabled(enabled),
+      setAdvisoryEnabled: (sessionId, enabled) => this.setAdvisoryEnabled(sessionId, enabled),
+      setAdvisorEntry: (kind, patch) => this.setAdvisorEntry(kind, patch),
+      setAdvisoryMode: mode => this.setAdvisoryMode(mode),
       selectTeam: (sessionId: string, teamId: string | undefined) => this.selectTeam(sessionId, teamId),
       selectMember: (sessionId: string, teamId: string, roleId: string) => this.selectMember(sessionId, teamId, roleId),
       loadCatalogue: () => { this.loadCatalogue() },
@@ -1626,6 +1757,202 @@ export class TeamPresetsController {
     return this.writeCategories(current.categories, next)
   }
 
+  /** Save the global Watchdog setting through the shared namespace write queue. */
+  async setWatchdogEnabled(enabled: boolean): Promise<void> {
+    const state = this.store.getSnapshot()
+    if (this.disposed || this.watchdogWrite === 'saving' || state.status !== 'ready'
+      || !state.writable || state.formIssue !== undefined || state.watchdogEnabled === undefined) return
+    this.watchdogWrite = 'saving'
+    this.publish()
+    let landed = false
+    try {
+      landed = await this.form.set('watchdogEnabled', enabled)
+    } catch {
+      // A lost response can follow a committed write. Re-read the Host so the
+      // switch still reflects the stored value after a transport failure.
+      await this.refreshStored()
+      landed = this.storedSection()?.watchdogEnabled === enabled
+    }
+    this.watchdogWrite = landed ? 'saved' : 'failed'
+    this.publish()
+  }
+
+  /**
+   * Whether the advisor page may write at all.
+   *
+   * The same three conditions the rest of the page applies, plus one of its
+   * own: a document without an `advisors` record belongs to an older Host
+   * whose schema would drop the entry, so the page reports that instead of
+   * offering a control whose every click vanishes.
+   * @returns whether an advisor write can be attempted.
+   */
+  private advisorsWritable(): boolean {
+    const state = this.store.getSnapshot()
+    return !this.disposed
+      && state.status === 'ready'
+      && state.writable
+      && state.formIssue === undefined
+      && this.storedSection()?.advisors !== undefined
+  }
+
+  /**
+   * Replace one kind's complete entry. Rebuild on each revision retry so another
+   * surface's changes to untouched entry fields are preserved.
+   */
+  async setAdvisorEntry(kind: string, patch: Partial<AdvisorEntry>): Promise<boolean> {
+    if (this.advisorPending !== undefined || !this.advisorsWritable() || advisorKindOf(kind) === undefined) return false
+    this.advisorPending = kind
+    this.advisorWrite = 'saving'
+    this.publish()
+    const attempt = async (): Promise<boolean> => {
+      const view = this.namespaceView()
+      const entries = this.storedSection()?.advisors
+      if (view === undefined || entries === undefined || !this.documentWritable()) return false
+      const current = entries[kind] ?? { provider: '', model: '', thinkingEffort: '', enabled: false }
+      const next: AdvisorEntry = { ...current, ...patch }
+      // Replace the entry as a whole; never use partial nested field patches.
+      const value: JsonValue = {
+        provider: next.provider, model: next.model, thinkingEffort: next.thinkingEffort, enabled: next.enabled,
+      }
+      try {
+        const response = await this.ctx.remote.settings.mutate(
+          TEAM_PRESETS_NS, [{ op: 'set', path: ['advisors', kind], value }], view.revision,
+        )
+        if (response.ok) {
+          if (!this.disposed) this.mirror.acceptView(response.value)
+          return true
+        }
+      } catch {
+        // A lost response may follow a commit. The recovery read decides.
+      }
+      await this.refreshStored()
+      const recovered = this.storedSection()?.advisors?.[kind]
+      return recovered !== undefined && Object.entries(patch).every(([key, value]) => recovered[key as keyof AdvisorEntry] === value)
+    }
+    const landed = await attempt() || await attempt()
+    this.advisorPending = undefined
+    this.advisorWrite = landed ? 'saved' : 'failed'
+    this.publish()
+    return landed
+  }
+
+  /**
+   * Write one advisory scalar through the shared form.
+   *
+   * Each advisory scalar is a single namespace field, so the shared form's own
+   * `set` carries the write, its fence, and its recovery read; only the reported
+   * outcome is this page's own, because one field's failure must not read as
+   * another's.
+   * @param field - the scalar field to write.
+   * @param value - the value to store.
+   * @returns once the write settled; the outcome is published on {@link store}.
+   */
+  private async writeAdvisorySetting(field: AdvisorySettingField, value: JsonValue): Promise<boolean> {
+    if (this.disposed || this.advisorySettingPending !== undefined) return false
+    const state = this.store.getSnapshot()
+    if (state.status !== 'ready' || !state.writable || state.formIssue !== undefined) return false
+    if (this.storedSection() === undefined) return false
+    this.advisorySettingPending = field
+    this.advisorySettingWrite = 'saving'
+    this.publish()
+    let landed = false
+    try {
+      landed = await this.form.set(field, value)
+    } catch {
+      // A lost response can follow a committed write. Re-read the Host so the
+      // control still reflects the stored value after a transport failure.
+      await this.refreshStored()
+      const stored = this.storedSection()
+      landed = stored !== undefined && stored[field] === value
+    }
+    this.advisorySettingPending = undefined
+    this.advisorySettingWrite = landed ? 'saved' : 'failed'
+    this.publish()
+    return landed
+  }
+
+  /**
+   * Set how consultation is offered: on demand or through automatic review.
+   * @param mode - the mode to store.
+   * @returns once the write settled.
+   */
+  async setAdvisoryMode(mode: AdvisorMode): Promise<void> {
+    if (!ADVISOR_MODES.includes(mode)) return
+    await this.writeAdvisorySetting('advisoryMode', mode)
+  }
+
+  /**
+   * Switch one Session's Advisory team consultation on or off.
+   *
+   * A run-time gate, not a stored Team definition: the Settings page decides
+   * what the Advisory team is, and this decides whether that Session may start
+   * consulting it. The write carries the whole identity list because the Host
+   * stores one array, so it is fenced on the mirror's revision and retried once
+   * — a toggle in another Session that landed meanwhile is preserved instead of
+   * being overwritten by the list this attempt first built.
+   * @param sessionId - the Session whose gate changes.
+   * @param enabled - whether that Session may consult the Advisory team.
+   * @returns once the write settled; the outcome is published on {@link store}.
+   */
+  async setAdvisoryEnabled(sessionId: string, enabled: boolean): Promise<void> {
+    if (this.disposed || this.advisoryPending !== undefined) return
+    const view = this.namespaceView()
+    const stored = this.storedSection()
+    if (view === undefined || stored === undefined || !this.documentWritable()) return
+    this.advisoryPending = sessionId
+    this.advisoryWrite = 'saving'
+    this.publish()
+    let landed = false
+    try {
+      landed = await this.writeAdvisory(sessionId, enabled, view.revision)
+      if (!landed) {
+        const recovered = this.namespaceView()
+        if (recovered !== undefined) landed = await this.writeAdvisory(sessionId, enabled, recovered.revision)
+      }
+    } catch {
+      // A lost response can follow a committed write; the re-read below decides.
+      await this.refreshStored()
+      landed = this.storedSection()?.advisorySessions.includes(sessionId) === enabled
+    }
+    this.advisoryPending = undefined
+    this.advisoryWrite = landed ? 'saved' : 'failed'
+    this.publish()
+  }
+
+  /**
+   * Write one Session's Advisory gate under one revision fence.
+   * @param sessionId - the Session whose gate changes.
+   * @param enabled - the requested state.
+   * @param revision - the revision the write is fenced on.
+   * @returns whether the Host accepted it.
+   */
+  private async writeAdvisory(sessionId: string, enabled: boolean, revision: number): Promise<boolean> {
+    const stored = this.storedSection()
+    /* v8 ignore next -- every caller resolves the section before it writes. */
+    if (stored === undefined) return false
+    const rest = stored.advisorySessions.filter(id => id !== sessionId)
+    const next = enabled ? [...rest, sessionId] : rest
+    let response
+    try {
+      response = await this.ctx.remote.settings.mutate(
+        TEAM_PRESETS_NS,
+        [{ op: 'set', path: ['advisorySessions'], value: next }],
+        revision,
+      )
+    } catch {
+      // A lost response can follow a committed write; the re-read decides below.
+      await this.refreshStored()
+      return false
+    }
+    if (this.disposed) return true
+    if (!response.ok) {
+      await this.refreshStored()
+      return false
+    }
+    this.mirror.acceptView(response.value)
+    return true
+  }
+
   /** Drop every staged edit. */
   discard(): void {
     if (this.draft === undefined) return
@@ -1861,6 +2188,15 @@ export interface TeamPresetsInjected {
   patchMember: (teamIndex: number, memberIndex: number, patch: Partial<TeamAgentPreset>) => void
   save: () => Promise<void>
   discard: () => void
+  /** Save the global Watchdog setting immediately. */
+  setWatchdogEnabled: (enabled: boolean) => Promise<void>
+  /** Switch one Session's Advisory team consultation on or off. */
+  setAdvisoryEnabled: (sessionId: string, enabled: boolean) => Promise<void>
+  /** Save global advisor availability. */
+  /** Replace one kind's route and enablement, preserving untouched fields. */
+  setAdvisorEntry: (kind: string, patch: Partial<AdvisorEntry>) => Promise<boolean>
+  /** Select on-demand consultation or automatic review. */
+  setAdvisoryMode: (mode: AdvisorMode) => Promise<void>
   selectTeam: (sessionId: string, teamId: string | undefined) => Promise<void>
   /** Apply one Team and talk to one of its members individually. */
   selectMember: (sessionId: string, teamId: string, roleId: string) => Promise<void>

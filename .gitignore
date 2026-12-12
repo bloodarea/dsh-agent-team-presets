@@ -29,6 +29,11 @@ node_modules/
 /CHANGELOG.md
 /contrib/awesome-dsh-plugin/PR.md
 
+# Upstream reference sources: cloned for study, never published or committed.
+# The Advisor runtime in src/advisor/ is a DSH adaptation of MiniMax Code CLI's
+# Advisor subsystem; see NOTICE for the upstream attribution and license.
+/references/
+
 # Tool artifacts: never published.
 .brooks-lint-history.json
 __pycache__/

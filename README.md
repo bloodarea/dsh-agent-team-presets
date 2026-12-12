@@ -69,7 +69,7 @@ DeepSeek Harness already ships Agent Teams with multi-agent collaboration. In th
 - **Durable storage and a continuable subagent backend** for member execution; the default backend names are `spawn` and `fork`.
 - Custom tool allow-lists have their own execution model; see [Tools and permissions](docs/reference/tools-and-permissions.md).
 
-The plugin version (`0.3.6`) and the Harness version (`0.2.2-rc.5`, for example) are separate version lines.
+The plugin version (`0.3.7`) and the Harness version (`0.2.2-rc.5`, for example) are separate version lines.
 
 ### Install
 
@@ -126,7 +126,7 @@ Thanks to **张灏焱** for contributing the `grilling` and `research` method Te
 <a id="release-notes"></a>
 ## Release notes
 
-Latest tagged release **v0.3.6** drops the 60 zod locale tables the client bundle was carrying but never used — 791 kB across the four shipped artifacts, `lib/client.js` alone down 20.2% — and reports the role names whose summon target had to be rewritten, so a Team imported with spaces, capitals or non-Latin role names says which target each member actually answers to. It also gives the engineering-governance Team its infrastructure skills. Notes, assets, and the full history are on the [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) page.
+Latest tagged release **v0.3.7** reworks the Advisor team around fixed, plugin-owned advisor kinds: you enable each kind and set its own provider, model and thinking effort on the settings page, the per-session gate stays in the model picker, and consultation is either on-demand through a tool or a Runtime-driven periodic review — never both. It ships a built-in `advisor-consultation` skill that tells the Agent when a second opinion is worth a model call. The Team Watchdog gains idle-wait detection, which wakes a parked Leader as soon as the team has no effective execution activity left, judges the task board through the Host's own `ready` flag so blocked work is not mistaken for unassigned work, and now classifies member failures into resource, rate-limit, transient-upstream, execution-budget and configuration families, tracking a bounded per-task recovery budget and telling the Leader whether to retry, switch route, replace the worker or stop — instead of giving up after a first error. Notes, assets, and the full history are on the [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) page.
 
 <a id="further-exploration"></a>
 ## Related resources
