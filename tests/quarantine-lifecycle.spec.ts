@@ -53,7 +53,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { assembleContextFor } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import type { SubagentActivation, SubagentActivationSpec } from '@deepseek-ai/dsh-subagent'
 import { LlmAdapter, ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
@@ -240,7 +240,7 @@ async function setup(options: {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx, options.ptc === true ? { tools: { mode: 'ptc' } } : {})
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   if (options.ptc === true) {
     // A non-native surface needs a PTC runtime: without one assembly throws.
     ctx.provide('ptcRuntime', { language: 'typescript', programFormat: 'function-body' })
@@ -374,7 +374,7 @@ async function applied(ctx: Context, agent: Agent) {
     persona: assembly.sections.find(section => section.name === PERSONA_PREFIX_SECTION)?.text,
     briefing: assembly.sections.find(section => section.name === 'agent-team-presets:briefing')?.text,
     description: memberTool?.description,
-    tools: ctx.tools.schemas(agent).map(schema => schema.name),
+    tools: ctx.tools.getAll(agent).map(schema => schema.name),
   }
 }
 

@@ -131,3 +131,79 @@ it('navigates to global settings and exposes the Watchdog control and save feedb
     vi.unstubAllGlobals()
   }
 })
+
+it('offers the reuse-last-choice switch and says what the next Session starts on', () => {
+  let state = {
+    status: 'ready', writable: true, teams: [], categories: [], teamCategories: [], execution: 'loading',
+    watchdogEnabled: true, watchdogWrite: 'idle',
+    reuseLastSelection: true, reuseLastWrite: 'idle',
+    lastTeamUse: { enabled: true, teamId: 'team-1', roleId: '' },
+    advisors: {}, advisorsSupported: true, advisoryMode: 'tool',
+    advisorWrite: 'idle', advisorPending: undefined,
+    advisorySettingWrite: 'idle', advisorySettingPending: undefined,
+    providers: [], catalogue: 'ready' as const, cataloguePartial: false,
+  } satisfies Partial<TeamPresetsState> as TeamPresetsState
+  const setReuseLastSelection = vi.fn(async (_enabled: boolean) => {})
+  // Interpolates the same way the real locale reader does, so the summary line
+  // is compared as the user reads it.
+  const read = (key: keyof typeof zh, parameters?: Record<string, unknown>) =>
+    Object.entries(parameters ?? {}).reduce(
+      (text, [name, value]) => text.replace(`{${name}}`, String(value)),
+      zh[key],
+    )
+  const props = {
+    t: read as unknown as TeamPresetsSectionProps['t'],
+    useTeamPresets: select => select(state),
+    refreshCatalogue: () => {},
+    setWatchdogEnabled: vi.fn(async (_enabled: boolean) => {}),
+    setReuseLastSelection,
+    setAdvisorEntry: vi.fn(async () => true),
+    setAdvisoryMode: vi.fn(async () => {}),
+  } satisfies Pick<
+    TeamPresetsSectionProps,
+    't' | 'useTeamPresets' | 'refreshCatalogue' | 'setWatchdogEnabled' | 'setReuseLastSelection' | 'setAdvisorEntry' | 'setAdvisoryMode'
+  >
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const render = () => { act(() => { root.render(<TeamPresetsSection {...props as TeamPresetsSectionProps} />) }) }
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  try {
+    render()
+    act(() => { (host.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2]!).click() })
+    const panel = host.querySelector('[role="tabpanel"]')!
+    // The card is a real control: a labelled switch the user can flip.
+    const toggle = [...panel.querySelectorAll<HTMLButtonElement>('[role="switch"]')]
+      .find(candidate => candidate.labels?.[0]?.textContent === zh.reuseLabel)!
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(panel.textContent).toContain(zh.reuseDescription)
+    // The line names the Team the next brand-new Session will start on, so the
+    // setting is not a promise the user has to take on faith.
+    expect(panel.textContent).toContain(zh.reuseNext.replace('{value}', 'team-1'))
+    act(() => { toggle.click() })
+    expect(setReuseLastSelection).toHaveBeenCalledExactlyOnceWith(false)
+
+    // A remembered "off" reads as such instead of naming a Team.
+    state = { ...state, lastTeamUse: { enabled: false, teamId: 'team-1', roleId: '' } }
+    render()
+    const offPanel = host.querySelector('[role="tabpanel"]')!
+    expect(offPanel.textContent).toContain(zh.reuseNextOff)
+
+    // A failed write is reported on the control the user clicked.
+    state = { ...state, reuseLastWrite: 'failed' }
+    render()
+    expect(host.querySelector('[role="tabpanel"]')!.textContent).toContain(zh.reuseSaveFailed)
+
+    // A Host that does not serve the field offers no switch at all.
+    state = { ...state, reuseLastSelection: undefined, reuseLastWrite: 'idle' }
+    render()
+    const barePanel = host.querySelector('[role="tabpanel"]')!
+    expect([...barePanel.querySelectorAll('[role="switch"]')]
+      .some(candidate => candidate.labels?.[0]?.textContent === zh.reuseLabel)).toBe(false)
+    expect(barePanel.textContent).toContain(zh.reuseUnavailable)
+  } finally {
+    act(() => { root.unmount() })
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})

@@ -20,7 +20,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { assembleContextFor } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import { ReasoningEffortId, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -33,8 +33,8 @@ import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import type { PtcRunRequest, PtcRunSpec, PtcRunResult } from '@deepseek-ai/dsh-ptc-runtime'
 import * as Persona from '@deepseek-ai/dsh-persona'
 import * as Presentation from '@deepseek-ai/dsh-agent-tool-presentation'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
-import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-executor-ptc'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
+import * as PtcToolRegistry from '@deepseek-ai/dsh-tool-registry-ptc'
 import { apply, inject } from '../src/index.ts'
 import { MEMBER_FRESH_PROVIDER } from '../src/member-identity.ts'
 import { slot, team } from './fixtures/team-presets.ts'
@@ -145,7 +145,7 @@ async function stack(root: string, options: {
   const storage: MemberStorage | undefined = options.noStorage === true
     ? undefined
     : await mountMemberStorage(ctx, join(root, 'storage'))
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   await ctx.plugin(Subagents, { maxDepth: options.maxDepth ?? 2 })
   await ctx.plugin(Spawn, { providerName: 'spawn' })
   await ctx.plugin(TeamService)
@@ -360,26 +360,40 @@ describe('delegation depth admission', () => {
 })
 
 describe('fixed-route preflight', () => {
-  it('refuses a route whose provider this deployment does not register', async () => {
+  it('runs the member on the Session route when its provider was deleted from the deployment', async () => {
     const root = await base()
     const h = await stack(root, { member: reviewer({ provider: 'ghost-route', model: 'ghost-model' }) })
     const result = await call(h.ctx, h.root, 'spawn_team_member', { member: 'reviewer', task: 'REVIEW' })
-    expect(result.isError).toBe(true)
-    expect(resultText(result)).toContain('ghost-route/ghost-model')
-    expect(resultText(result)).toContain('does not register')
-    expect(await memberRow(h)).toBeUndefined()
-    expect(await memberRecords(h.storage!)).toHaveLength(0)
+    expect(result.isError, resultText(result)).toBe(false)
+    const payload = JSON.parse(resultText(result)) as { configuredRoute?: unknown; routeFallback?: string }
+    // Nothing was installed on the deleted route, and the summoner is told why
+    // instead of receiving an unchanged configuredRoute for a route never used.
+    expect(payload.configuredRoute).toBeUndefined()
+    expect(payload.routeFallback).toContain('ghost-route/ghost-model')
+    expect(payload.routeFallback).toContain('does not register')
+    // The member still ran, on the Session's own route — the model the user
+    // selected — so the Team is not blocked by one stale slot.
+    const row = (await memberRow(h))!
+    await vi.waitFor(() => expect(h.lead.requests.some(request => request.sessionId === row.id)).toBe(true), { timeout: 5000 })
     expect(h.member.requests).toHaveLength(0)
+    // An inherited route is stored as no route at all, which is what makes a cold
+    // resume inherit again rather than replay a route the host cannot resolve.
+    const records = await memberRecords(h.storage!)
+    expect(records).toHaveLength(1)
+    expect(records[0]).not.toHaveProperty('route')
   }, 20000)
 
-  it('refuses a reasoning effort the member route does not advertise', async () => {
+  it('runs the member on the Session route when its configured effort is not advertised', async () => {
     const root = await base()
     const h = await stack(root, { member: reviewer({ reasoningEffort: 'nonexistent' }) })
     const result = await call(h.ctx, h.root, 'spawn_team_member', { member: 'reviewer', task: 'REVIEW' })
-    expect(result.isError).toBe(true)
-    expect(resultText(result)).toContain('nonexistent')
-    expect(await memberRow(h)).toBeUndefined()
-    expect(await memberRecords(h.storage!)).toHaveLength(0)
+    expect(result.isError, resultText(result)).toBe(false)
+    const payload = JSON.parse(resultText(result)) as { configuredRoute?: unknown; routeFallback?: string }
+    expect(payload.configuredRoute).toBeUndefined()
+    expect(payload.routeFallback).toContain('nonexistent')
+    const row = (await memberRow(h))!
+    await vi.waitFor(() => expect(h.lead.requests.some(request => request.sessionId === row.id)).toBe(true), { timeout: 5000 })
+    expect(h.member.requests).toHaveLength(0)
   }, 20000)
 
   it('creates the member when the whole route resolves', async () => {
@@ -432,7 +446,7 @@ async function presentationStack(
   await mountAgentLoopTestDependencies(ctx, { workingDirectory: true, tools: { mode: 'native' } })
   await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' })
   await ctx.plugin(BindingProbeRuntime)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   await ctx.plugin(Subagents, { maxDepth: 2 })
   await ctx.plugin(Spawn, { providerName: 'spawn' })
   await ctx.plugin(TeamService)
@@ -474,7 +488,7 @@ async function presentationStack(
   bindScopeParent(agent, presetKey)
   // rc.1 selects a presentation by mounting the executor plugin at that scope;
   // the exact-Agent case is the Agent's own scope declaring one.
-  if (exact) await agent.ctx.plugin(mode === 'native' ? NativeToolExecutor : PtcToolExecutor)
+  if (exact) await agent.ctx.plugin(mode === 'native' ? NativeToolRegistry : PtcToolRegistry)
   return { ctx, agent, bodies }
 }
 
@@ -502,22 +516,23 @@ async function applyTeam(h: { ctx: Context; agent: Agent }, definition: TeamPres
 }
 
 describe('strict policy presentation', () => {
-  it('applies a custom policy through an Agent-owned native executor over inherited PTC', async () => {
+  it('refuses a custom policy over inherited PTC instead of releasing its transport', async () => {
     const h = await presentationStack(await base(), 'ptc', false)
     const definition = team([reviewer()], { toolMode: 'custom', tools: ['read'], systemPrompt: 'CAPTAIN' })
     const fiber = await applyTeam(h, definition)
-    expect(h.ctx.tools.get('spawn_team_member', h.agent)).toBeDefined()
+    // DSH 0.3 allows one root per scope with no replacement, so a preset that
+    // inherits PTC keeps it: the policy is refused rather than governing a
+    // transport this plugin never installed.
+    expect(h.ctx.tools.get('spawn_team_member', h.agent)).toBeUndefined()
     const surface = await wire(h.agent)
-    expect(surface.tools).toContain('read')
-    expect(surface.tools).not.toContain('run_code')
-    expect(surface.sections.map(section => section.text)).toContain('CAPTAIN')
-    expect((await call(h.ctx, h.agent, 'read')).isError).toBe(false)
-    expect((await call(h.ctx, h.agent, 'write')).isError).toBe(true)
-    expect((await call(h.ctx, h.agent, 'run_code', { code: 'return 1', description: 'probe' })).isError).toBe(true)
-    expect(h.bodies).toEqual(['read'])
+    expect(surface.tools).toContain('run_code')
+    expect(surface.tools).not.toContain('read')
+    // The surface shape is the claim here; running a program would need a real
+    // PTC runtime, which this fixture deliberately does not mount.
+    expect(h.bodies).toEqual([])
     await fiber.dispose()
-    // The executor registration belongs to the Agent and survives plugin unload.
-    expect((await wire(h.agent)).tools).not.toContain('run_code')
+    // Nothing was released: the inherited PTC transport is still the surface.
+    expect((await wire(h.agent)).tools).toContain('run_code')
   }, 20000)
 
   it('refuses a custom Team when the Agent scope already declares the PTC transport', async () => {

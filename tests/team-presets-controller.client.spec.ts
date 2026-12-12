@@ -346,8 +346,9 @@ function scriptedContext(form: ConfigForm<TeamPresetsSection>, options: {
       }),
     },
     remote: {
-      session: {
-        modelCatalog: () => options.modelRejects === true
+      // 0.3 serves the model catalogue from the shared `models` namespace.
+      models: {
+        catalog: () => options.modelRejects === true
           // A rejected read skips the fulfil handler entirely, which is the only
           // way the recovery handler runs after a dispose.
           ? Promise.reject(new Error('no catalogue'))
@@ -355,6 +356,7 @@ function scriptedContext(form: ConfigForm<TeamPresetsSection>, options: {
             ? { ok: false as const, error: { message: 'no catalogue' } }
             : { ok: true as const, value: (options.catalog ?? (() => CATALOG))() }),
       },
+      session: {},
       settings: { describe: describeSettings, mutate },
       teamPresets: {
         catalog: () => options.toolRejects === true

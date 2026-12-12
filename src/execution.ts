@@ -101,6 +101,12 @@ export interface AppliedTeam {
    * when applying the Team overrode the Agent preset's own declaration.
    */
   readonly presentationNote?: string
+  /**
+   * Disclosure of a model-route fallback the application performed, when the
+   * preset's configured route was no longer usable in this deployment and the
+   * Session kept its own selected model instead.
+   */
+  readonly routeNote?: string
 }
 
 /** Host facts one monitor reads, supplied by the plugin that owns them. */
@@ -289,6 +295,7 @@ export class TeamExecutionMonitor {
         // Only the row whose definition is actually applied reports its
         // disclosure; a selection that has not been adopted yet has none.
         if (applied?.teamId === teamId && applied.presentationNote !== undefined) row.notes.add(applied.presentationNote)
+        if (applied?.teamId === teamId && applied.routeNote !== undefined) row.notes.add(applied.routeNote)
       }
     }
     const rows: TeamExecutionRow[] = [...tallies.entries()]

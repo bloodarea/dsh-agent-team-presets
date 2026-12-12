@@ -44,6 +44,16 @@ export interface TeamApplication {
     readonly route?: ConfiguredMemberRoute;
     /** Disclosure of the tool presentation this Session effectively runs with, when it was overridden. */
     readonly presentationNote?: string;
+    /**
+     * Disclosure of a model-route fallback this application performed.
+     *
+     * Present when the member's configured route is no longer usable in this
+     * deployment: the Session then keeps the model it already selected instead of
+     * losing every tool to a quarantine. The configured route is still recorded in
+     * {@link TeamApplication.route}, so the selection keeps matching this
+     * application and the fallback does not re-trigger on every idle edge.
+     */
+    readonly routeNote?: string;
     /** Release every registration and restore the Session's own composition. */
     dispose(): void;
 }
@@ -93,6 +103,15 @@ export interface TeamApplicationOptions {
      * visible beside this Team's briefing when the captain states no prompt.
      */
     readonly personaFallback?: string;
+    /**
+     * Disclosure of a model-route fallback this application performed.
+     *
+     * A configured member route the deployment cannot resolve is not a reason to
+     * deny the Session its tools: the application installs the role normally and
+     * the Session keeps its own selected model. This note is what tells the
+     * operator why the running model differs from the preset.
+     */
+    readonly routeNote?: string;
     /**
      * The native tool presentation a prepared caller established.
      *

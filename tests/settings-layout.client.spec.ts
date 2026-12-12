@@ -44,3 +44,25 @@ describe('settings footer layout', () => {
     expect(notes).not.toContain('flex-shrink: 0')
   })
 })
+
+/**
+ * The tab strip must stay on one row at every width.
+ *
+ * A 420px panel with five tabs wrapped the last one onto a second line, which
+ * reads as a separate group and leaves the row's underline hanging under only
+ * part of the strip. Layout cannot be asserted without a browser, so this guards
+ * the declarations that caused it and the browser pass remains the real proof.
+ */
+describe('settings tab strip layout', () => {
+  it('keeps every tab on one row', () => {
+    expect(ruleBody('.tabs')).toContain('flex-wrap: nowrap')
+  })
+
+  it('scrolls the strip sideways rather than clipping it', () => {
+    expect(ruleBody('.tabs')).toContain('overflow-x: auto')
+  })
+
+  it('stops the tabs themselves from shrinking away', () => {
+    expect(ruleBody('.tabs > button')).toContain('flex: 0 0 auto')
+  })
+})

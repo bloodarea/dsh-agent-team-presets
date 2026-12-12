@@ -19,7 +19,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { assembleContextFor } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import { LlmAdapter, ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -107,7 +107,7 @@ async function setup(options: {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
 
   const adapter = new GatedAdapter()
   ctx.llm.registerAdapter(['fixture'], adapter)
@@ -212,7 +212,7 @@ async function applied(ctx: Context, agent: Agent) {
     persona: assembly.sections.find(section => section.name === PERSONA_PREFIX_SECTION)?.text,
     briefing: assembly.sections.find(section => section.name === 'agent-team-presets:briefing')?.text,
     spawnTool: ctx.tools.get('spawn_team_member', agent),
-    tools: ctx.tools.schemas(agent).map(schema => schema.name),
+    tools: ctx.tools.getAll(agent).map(schema => schema.name),
     model: agent.model.current(),
   }
 }
@@ -291,7 +291,33 @@ describe('individual member chat', () => {
     expect(captain.model).toMatchObject(MEMBER_ROUTE)
   })
 
-  it('refuses an unusable member route and keeps the previous application and model', async () => {
+  it('falls back to the Session model when the member route was deleted from the deployment', async () => {
+    // The bug this covers: a host provider or model removed after the Team was
+    // saved used to quarantine the Session before its first message, which cost
+    // it every tool even though the user still had a valid Session model.
+    const stale = soloTeam()
+    stale.members = [{ ...stale.members[0]!, provider: 'missing-provider', model: 'missing-model' }]
+    const h = await setup({ teams: [stale], selections: [{ sessionId: 's1', teamId: 'team-1', roleId: 'role-1' }] })
+    const warn = vi.spyOn(h.ctx.logger, 'warn')
+    const agent = await h.create('s1')
+    await flush()
+
+    const wire = await applied(h.ctx, agent)
+    // The role card and the tool policy still apply...
+    expect(wire.persona).toContain('Review prompt')
+    expect(wire.spawnTool).toBeUndefined()
+    expect(wire.tools).toContain(ALLOWED_TOOL)
+    // ...on the model the user had already selected, not the stale route.
+    expect(wire.model).toMatchObject({ provider: 'fixture', model: 'fixture' })
+    // The fallback is disclosed, naming the route that could not be used.
+    expect(warn.mock.calls.map(call => call.map(String).join(' ')).join('\n')).toContain('missing-provider/missing-model')
+    // And the Session keeps its tools: no quarantine stands between it and its
+    // first message.
+    expect((await probe(h.ctx, agent, ALLOWED_TOOL)).isError).toBe(false)
+    expect((await probe(h.ctx, agent, DENIED_TOOL)).isError).toBe(true)
+  })
+
+  it('adopts a member role whose route is unusable while keeping the previous model', async () => {
     const unusable = soloTeam()
     unusable.members = [{ ...unusable.members[0]!, provider: 'missing-provider', model: 'missing-model' }]
     const h = await setup({ teams: [unusable], selections: [{ sessionId: 's1', teamId: 'team-1' }] })
@@ -302,8 +328,8 @@ describe('individual member chat', () => {
     h.selections([{ sessionId: 's1', teamId: 'team-1', roleId: 'role-1' }])
     await flush()
     const wire = await applied(h.ctx, agent)
-    expect(wire.persona).toBe('Captain prompt')
-    expect(wire.spawnTool).toBeDefined()
+    expect(wire.persona).toContain('Review prompt')
+    expect(wire.spawnTool).toBeUndefined()
     expect(wire.model).toMatchObject({ provider: 'fixture', model: 'fixture' })
   })
 

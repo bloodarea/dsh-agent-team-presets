@@ -14,7 +14,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AgentLoop } from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import { apply as mountSubagentControl } from '@deepseek-ai/dsh-tool-subagent-control'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { TeamTaskView } from '@deepseek-ai/dsh-agent-team'
@@ -35,7 +35,7 @@ async function mount(): Promise<Context> {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   mountSubagentControl(ctx, {})
   return ctx
 }
@@ -186,6 +186,10 @@ describe('two Teams under one Watchdog', () => {
     // The survivor can still be woken by a later wait. This is what proves the
     // teardown of the other Team removed only its own records: a fresh wait on
     // the survivor is observed, judged, and answered again.
+    // DSH 0.3 keeps the steering message queued until a turn claims it, and a
+    // Leader with pending input is deliberately not steered again. Draining that
+    // batch is what makes this second wait a fresh judgement.
+    survivor.inbox.claim('next-turn', 2)
     survivorTasks = [task('s1', 'completed')]
     await park(ctx, survivor, 'survivor-again')
     expect(survivorSteer.texts()).toHaveLength(2)
@@ -193,5 +197,5 @@ describe('two Teams under one Watchdog', () => {
 
     waits.dispose()
     notice.dispose()
-  })
+  }, 20000)
 })

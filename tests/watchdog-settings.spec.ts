@@ -20,7 +20,7 @@ it('updates the live Watchdog reference and restores the saved override on the n
   const basePath = join(dir, 'cordis.yml')
   const profile: ProfileContext = {
     name: 'test', startedBundles: [bundleName], dir, patchPath, installAnchor,
-    cwd: home, home, overlays: [], telemetryDisabledEnv: undefined,
+    cwd: home, home, overlays: [], overlayPaths: [], telemetryDisabledEnv: undefined,
   }
   let ctx: Context | undefined
   let live: Config | undefined

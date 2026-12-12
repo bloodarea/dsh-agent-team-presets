@@ -22,7 +22,7 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import { ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -130,7 +130,7 @@ async function stack(options: {
   await ctx.plugin(JsonlSessionPersistence, { root: sessionRoot, compression: 'none' })
   await ctx.plugin(FixtureSessionQuery)
   await mountMemberStorage(ctx, await base('team-skill-creation-storage-'))
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   await ctx.plugin(Subagents)
   await ctx.plugin(Spawn, { providerName: 'spawn' })
   await ctx.plugin(TeamService)
@@ -358,7 +358,7 @@ describe('a member with an assigned Team Skill', () => {
     // The Team is applied regardless: a Session that is already running must keep
     // its capability policy even when one of its assigned skills cannot be
     // published. The captain's assignment is reported instead of silently lost.
-    const names = h.ctx.tools.schemas(h.root).map(schema => schema.name)
+    const names = h.ctx.tools.getAll(h.root).map(schema => schema.name)
     expect(names).toContain('spawn_team_member')
     expect(names).toContain('read')
     h.root.followup(createUserMessage({ content: [{ type: 'text', text: 'CAPTAIN_TASK' }], source: { kind: 'user' } }))

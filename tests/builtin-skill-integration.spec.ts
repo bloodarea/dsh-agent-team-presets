@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
 import { apply, inject } from '../src/index.ts'
 import { BUILTIN_SKILL_NAME } from '../src/builtin-skill.ts'
@@ -29,7 +29,7 @@ async function setup(): Promise<{ ctx: Context; config: Config }> {
   const root = await mkdtemp(join(tmpdir(), 'team-presets-builtin-skill-'))
   roots.push(root)
   await mountAgentLoopTestDependencies(ctx)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   await ctx.plugin(SkillRegistry)
   ctx.provide('agentTeams', {})
   mountSubagentDouble(ctx, { providers: [] })

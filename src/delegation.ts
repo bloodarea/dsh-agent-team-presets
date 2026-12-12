@@ -7,15 +7,17 @@
  * - `subagents.resolveMaxDepth()` is the configured absolute depth cap, and the
  *   caller's own depth is read through the official `delegationDepthOf()`
  *   helper so a session header, not a volatile option, decides it;
- * - a fixed member route is validated against the live LLM registry before any
- *   durable intent or roster row exists, so an unusable route is refused with
- *   the exact reason instead of failing inside the member's first turn or
- *   silently falling back to the Team Lead's route.
+ * - a fixed member route is checked against the live LLM registry before any
+ *   durable intent or roster row exists, so an unusable route is reported with
+ *   its exact cause rather than failing inside the member's first turn.
  *
- * Both checks fail closed: a missing service, an unreadable cap, or an
- * unverifiable route refuses the creation rather than being read as "no limit".
- * The host's own atomic continuation capacity stays the only concurrency gate;
- * this module never counts running rows of its own.
+ * The two differ on failure, by design. The depth check fails closed: a missing
+ * service or an unreadable cap refuses the creation rather than being read as
+ * "no limit". An unusable route does NOT refuse — a provider or model deleted
+ * from the host after the Team was saved must not cost a Session its Team — so
+ * it is reported to the caller, which applies its own fallback and says so. The
+ * host's own atomic continuation capacity stays the only concurrency gate; this
+ * module never counts running rows of its own.
  * @module dsh-agent-team-presets/delegation
  */
 
@@ -137,37 +139,41 @@ export function createdDepthRefusal(ctx: Context, child: Agent): string | undefi
 }
 
 /**
- * Refuse a member whose configured fixed route is not usable in this deployment.
+ * Report why a member's configured fixed route is not usable in this deployment.
  *
  * An empty route means the member runs on the Session's own route, which the
  * session already proved usable, so there is nothing to verify. A configured
- * route is validated with the same public call the Host uses before dispatch —
+ * route is checked with the same public call the Host uses before dispatch —
  * `llm.resolveCallConfig()` — which rejects an unsupported explicit reasoning
  * effort before any provider I/O and never clamps it. The advisory model
  * catalog is deliberately not required to list the model: core routing accepts
  * ids it does not advertise, but a route the deployment cannot resolve at all
- * is refused before anything durable is written.
+ * is reported here before anything durable is written.
+ *
+ * The text names the cause only. Each caller decides what to do about it — a
+ * Team application and a member creation both fall back to the Session's own
+ * model and disclose that — so this must never read as an action itself.
  * @param ctx - the plugin context carrying the LLM registry.
  * @param route - the member's configured route, or undefined when it inherits the Session route.
- * @returns the refusal text, or undefined when the route may be used.
+ * @returns the cause, or undefined when the route may be used.
  */
 export async function routeRefusal(ctx: Context, route: MemberRouteRef | undefined): Promise<string | undefined> {
   if (route === undefined) return undefined
   const llm = ctx.get('llm')
   if (llm === undefined) {
     return `the member route "${route.provider}/${route.model}" cannot be verified because this deployment exposes `
-      + 'no LLM registry; creation is refused rather than falling back to the Team Lead\'s route.'
+      + 'no LLM registry'
   }
   let registered: boolean
   try {
     registered = llm.listProviders().some(provider => provider.id === route.provider)
   } catch (error: unknown) {
     return `the LLM provider list could not be read (${String(error)}), so the member route `
-      + `"${route.provider}/${route.model}" cannot be verified; creation is refused.`
+      + `"${route.provider}/${route.model}" cannot be verified`
   }
   if (!registered) {
     return `the configured member route "${route.provider}/${route.model}" names an LLM provider this deployment does `
-      + 'not register. Correct the member\'s provider in the Team preset or add that provider to the deployment.'
+      + 'not register'
   }
   const effort = route.reasoningEffort === undefined ? '' : ` with reasoning effort "${route.reasoningEffort}"`
   try {
@@ -180,8 +186,7 @@ export async function routeRefusal(ctx: Context, route: MemberRouteRef | undefin
     })
   } catch (error: unknown) {
     return `the configured member route "${route.provider}/${route.model}"${effort} is not usable in this deployment `
-      + `(${String(error)}). Correct the member's route in the Team preset; creation is refused rather than falling `
-      + 'back to the Team Lead\'s route or failing inside the member\'s first request.'
+      + `(${String(error)})`
   }
   return undefined
 }

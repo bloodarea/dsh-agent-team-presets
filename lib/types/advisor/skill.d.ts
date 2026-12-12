@@ -24,10 +24,24 @@ import type { AdvisorMode } from '../types.ts';
 import type { AdvisorKindSpec } from './kinds.ts';
 /** Stable name the host `skill` tool addresses this guide by. */
 export declare const ADVISOR_SKILL_NAME = "advisor-consultation";
-/** Routing description shown in the session skill catalog. */
-export declare const ADVISOR_SKILL_DESCRIPTION = "\u5728\u91CD\u8981\u6280\u672F\u65B9\u6848\u3001\u590D\u6742\u67B6\u6784\u51B3\u7B56\u3001\u53CD\u590D\u5931\u8D25\u6216\u4EA4\u4ED8\u524D\u5BA1\u67E5\u65F6\u5411\u72EC\u7ACB\u987E\u95EE\u6A21\u578B\u7D22\u53D6\u7B2C\u4E8C\u610F\u89C1\uFF1B\u8BF4\u660E\u4F55\u65F6\u503C\u5F97\u54A8\u8BE2\u3001\u5982\u4F55\u7EC4\u7EC7\u95EE\u9898\u3001\u5982\u4F55\u9009\u62E9\u987E\u95EE\u5E76\u5904\u7406\u5EFA\u8BAE\u3002";
-/** Extra routing guidance; kept separate from the body so discovery stays short. */
-export declare const ADVISOR_SKILL_WHEN_TO_USE = "\u5F53\u4F60\u9762\u5BF9\u91CD\u8981\u6280\u672F\u9009\u62E9\u3001\u590D\u6742\u67B6\u6784\u51B3\u7B56\u3001\u591A\u6B21\u5C1D\u8BD5\u4ECD\u672A\u89E3\u51B3\u3001\u5B58\u5728\u660E\u663E\u4E0D\u786E\u5B9A\u6027\u6216\u98CE\u9669\uFF0C\u6216\u5B8C\u6210\u91CD\u8981\u5DE5\u4F5C\u540E\u9700\u8981\u72EC\u7ACB\u5BA1\u67E5\u65F6\uFF1B\u7B80\u5355\u3001\u660E\u786E\u3001\u4F4E\u98CE\u9669\u7684\u4EFB\u52A1\u4E0D\u8981\u4F7F\u7528\u3002";
+/**
+ * Routing description shown in the session skill catalog.
+ *
+ * This string is the **only** thing the model sees before it decides to load
+ * the guide: the host catalog renders `name` and `description` and nothing else,
+ * and it explicitly tells the model not to act on a skill it has not loaded. A
+ * description that merely says what the skill is about ("how to decide whether
+ * to consult") therefore never fires — the model has no reason to load it. This
+ * one states the trigger conditions instead, so a matching task routes here.
+ */
+export declare const ADVISOR_SKILL_DESCRIPTION = "\u5F53\u4EFB\u52A1\u505A\u9519\u7684\u4EE3\u4EF7\u9AD8\u800C\u4F60\u81EA\u5DF1\u4E0D\u5BB9\u6613\u53D1\u73B0\u9519\u65F6\u4F7F\u7528\uFF1A\u9700\u6C42\u6761\u76EE\u591A\u5BB9\u6613\u6F0F\u9879\u3001\u8DE8\u591A\u6587\u4EF6\u6539\u52A8\u6216\u91CD\u6784\u65B9\u5411\u5BB9\u6613\u504F\u3001\u53CD\u590D\u6392\u67E5\u540C\u4E00\u95EE\u9898\u4E0D\u6536\u655B\u3001\u4E3B\u6A21\u578B\u5FEB\u800C\u987E\u95EE\u6A21\u578B\u63A8\u7406\u66F4\u5F3A\uFF0C\u6216\u4F60\u51C6\u5907\u4EA4\u4ED8\u9700\u8981\u72EC\u7ACB\u590D\u6838\uFF1B\u4E00\u6B65\u5C31\u80FD\u5B8C\u6210\u7684\u4EFB\u52A1\u4E0D\u8981\u4F7F\u7528\u3002";
+/**
+ * Extra routing guidance, shown only after the guide is loaded.
+ *
+ * Kept for the loader's own summary and for hosts that surface it; it is not
+ * what routes the model here, which is {@link ADVISOR_SKILL_DESCRIPTION}.
+ */
+export declare const ADVISOR_SKILL_WHEN_TO_USE = "\u5F53\u4EFB\u52A1\u505A\u9519\u7684\u4EE3\u4EF7\u9AD8\u3001\u800C\u4F60\u81EA\u5DF1\u4E0D\u5BB9\u6613\u53D1\u73B0\u9519\u65F6\u2014\u2014\u9700\u6C42\u6761\u76EE\u591A\u5BB9\u6613\u6F0F\u9879\u3001\u8DE8\u591A\u6587\u4EF6\u6539\u52A8\u6216\u91CD\u6784\u65B9\u5411\u5BB9\u6613\u504F\u3001\u53CD\u590D\u6392\u67E5\u540C\u4E00\u95EE\u9898\u4E0D\u6536\u655B\u3001\u4E3B\u6A21\u578B\u5FEB\u800C\u987E\u95EE\u6A21\u578B\u63A8\u7406\u66F4\u5F3A\uFF0C\u6216\u4F60\u8BA4\u4E3A\u5DF2\u5B8C\u6210\u9700\u8981\u72EC\u7ACB\u590D\u6838\u65F6\uFF1B\u4E00\u6B65\u5C31\u80FD\u5B8C\u6210\u3001\u6216\u80FD\u81EA\u5DF1\u8BFB\u4EE3\u7801\u8DD1\u6D4B\u8BD5\u786E\u8BA4\u7684\u4E8B\u4E0D\u8981\u4F7F\u7528\u3002";
 /**
  * What one registration reads from the live plugin configuration.
  *

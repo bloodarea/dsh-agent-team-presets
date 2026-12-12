@@ -50,6 +50,8 @@ export const BUILTIN_SKILL_CONTENT: string = `# Agent Team Presets 使用问题�
 | 自定义工具策略被拒 | 报错是否提到 native executor / run_code 仍暴露 | 挂载 native 执行器失败，或挂载后工具面仍含 PTC 传输 | 改用 all-tools，或在会话开始前换 standard/cordis 预设；两种情况都不会留下残留 |
 | 成员无法召唤 | 报错文本、成员快照、subagent provider、存储 | 无 member runtime、无存储、无 spawn/fork 后端、深度/配额、快照损坏、技能目录无法发布 | 按报错逐项修复；不要绕过标记或隔离 |
 | 成员模型与配置不符 | configuredRoute、model/selection、request/header、成员快照 route；list_agents 的 model 仅作展示 | 展示值 fallback（list_agents 可能返回错误/继承模型）；预设未保存；provider 不支持该模型/effort；成员路由在召唤时读取 | 以运行证据为准；三处运行证据一致而 list_agents 不同时，判定为展示问题，实际路由正确 |
+| 新会话没沿用上次团队 | 设置页「全局配置 → 沿用上次团队配置」是否开启、设置文档里的 lastTeamUse | 选项未开启；上次刻意是「无团队」；宿主未提供 Agent Teams 服务；预设里的团队已被删除 | 开启该选项；确认上次组合；团队被删则在新会话里重新选一次 |
+| 单聊会话或召唤的成员没跑预设路由 | 设置页 Team 执行状态里的提示、日志里「This Session runs on the model you selected because…」/「This member runs on the Session's own model because…」、spawn 结果里的 routeFallback | 预设里的 provider/model 已在宿主被删除或改名 | 属预期回退：插件让会话/成员留在用户所选模型以保证工具可用；在 Team 预设里改正路由后重新选择或重新召唤即可 |
 | Team Skill 不可见 | 是否已分配给正确 roleId、skill 工具是否可见、库是否打开 | 分配错角色、成员创建早于目录发布、宿主隐藏 skill 工具、存储未打开 | 重新分配/重建成员；检查库与绑定 |
 | 成员没有技能 / 创建被拒 | 该角色是否已有分配、目录能否发布 | 有分配但目录发布失败，插件拒绝创建以避免空目录 | 修复 Team Skill 存储/绑定后再召唤 |
 | 运行中改配置不生效 | 队长/成员是否 running、任务边界 | 运行中的 Team 任务冻结定义 | 等任务结束或换 Team；不要强改运行中定义 |
@@ -93,7 +95,7 @@ PTC 预设 + 自定义白名单现在可以应用，但会改变该会话的工�
 
 按证据优先级取证：
 
-1. spawn_team_member 结果里的 configuredRoute：插件实际安装的路由。
+1. spawn_team_member 结果里的 configuredRoute：插件实际安装的路由；若同时有 routeFallback，说明配置路由不可用、成员继承了会话路由。
 2. 成员子会话日志的 model/selection：会话级持久选择。
 3. 同一日志首条 request/header 的 header.config：真实请求使用的 provider/model/reasoningEffort。
 4. 成员快照的 route：冻结在成员记录里的路由。
@@ -108,6 +110,7 @@ PTC 预设 + 自定义白名单现在可以应用，但会改变该会话的工�
 - 确认 provider registry 支持该模型和 reasoning effort；
 - 成员路由在召唤时读取；已存在成员保留冻结路由。修改 Team 后请召唤新成员（名字不会复用）；
 - 冷恢复成员会重放其记录路由；要换路由，创建新成员。
+- 宿主删除 provider 或 model 后，插件既不隔离会话也不阻止召唤：单聊会话在发送第一条消息前、召唤成员在创建前都回退到用户所选的会话模型，并在 Team 执行状态、日志与 spawn 结果的 routeFallback 里说明该路由不可用。仍然拒绝创建的是深度上限这类真正的准入条件。
 - 如果配置路由恰好等于队长模型，选一个不同路由的成员做对照，才能证明注入生效。
 
 ## 5. Team Skill 不可见 / 成员没有技能

@@ -14,7 +14,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { ReasoningEffortId, ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -97,7 +97,7 @@ async function delayedStack(root: string, configured: { fresh: string; fork: str
   await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions'), compression: 'none' })
   await ctx.plugin(FixtureSessionQuery)
   const storage: MemberStorage = await mountMemberStorage(ctx, join(root, 'storage'))
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   // The subagent SEAM exists; no provider is registered under the configured
   // names yet, which is exactly the state the Web deployment reached.
   await ctx.plugin(Subagents, { maxDepth: 2 })

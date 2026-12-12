@@ -14,6 +14,8 @@ Entry point for the `dsh-agent-team-presets` documentation. The [README](../READ
 | Understand the private Team Skill library and preset sharing | [Private Team Skills](guide/team-skills.md) |
 | Add the subagent card badges | [Integrations](guide/integrations.md) |
 | Review agent-facing tools, tool policies, and security boundaries | [Tools and permissions](reference/tools-and-permissions.md) |
+| Set up a second opinion, or understand when it is worth one | [Advisor consultation](guide/advisor.md) |
+| Understand what the Watchdog reports and what it never does | [Team Watchdog](guide/watchdog.md) |
 | Diagnose a Team, member, or install problem | [Troubleshooting](reference/troubleshooting.md) |
 | Know what the eleven built-in Teams contain and what each role is for | [Built-in Teams](builtin-teams.md) |
 | Know which Team Skill a role receives, and what those skills do | [Built-in Team Skills](builtin-team-skills.md) |
@@ -29,6 +31,8 @@ Entry point for the `dsh-agent-team-presets` documentation. The [README](../READ
 | [docs/guide/using-teams.md](guide/using-teams.md) · [中文](guide/using-teams.zh.md) | Configuring a Team, the member panel, every field, display metadata, categories, search | yes |
 | [docs/guide/team-skills.md](guide/team-skills.md) · [中文](guide/team-skills.zh.md) | The private skill store, per-agent scope, import and scanning, dependency checks, preset sharing | yes |
 | [docs/guide/integrations.md](guide/integrations.md) · [中文](guide/integrations.zh.md) | Subagent card badges and the prebuilt replacement bundles | yes |
+| [docs/guide/advisor.md](guide/advisor.md) · [中文](guide/advisor.zh.md) | The advisor: the two switches, route configuration, on-demand vs periodic review, when a consultation is worth it, the transcript row, budgets | yes |
+| [docs/guide/watchdog.md](guide/watchdog.md) · [中文](guide/watchdog.zh.md) | The Watchdog: failure classification and recovery budgets, idle-wait detection, what it never does | yes |
 | [docs/reference/tools-and-permissions.md](reference/tools-and-permissions.md) · [中文](reference/tools-and-permissions.zh.md) | Agent-facing tools, policy modes, first-turn registration, security boundaries | yes |
 | [docs/reference/troubleshooting.md](reference/troubleshooting.md) · [中文](reference/troubleshooting.zh.md) | Configuration overrides, the built-in troubleshooting skill, common issues, known limitations | yes |
 | [docs/developer/architecture.md](developer/architecture.md) · [中文](developer/architecture.zh.md) | How the plugin integrates, source map, development commands | yes |
@@ -51,4 +55,6 @@ Every public document above ships with the package except the illustrated walkth
 - [Getting started](guide/getting-started.md)
 - [Using Teams](guide/using-teams.md)
 - [Built-in Teams](builtin-teams.md)
+- [Advisor consultation](guide/advisor.md)
+- [Team Watchdog](guide/watchdog.md)
 - [Built-in Team Skills](builtin-team-skills.md)

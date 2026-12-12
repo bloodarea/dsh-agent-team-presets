@@ -8,7 +8,7 @@
  */
 import type { Volatile } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
-import type { AdvisorEntry, AdvisorKind, AdvisorMode, TeamCaptainPreset, TeamCategory, TeamCategoryAssignment, TeamPreset, TeamSelectionRecord } from './types.ts';
+import type { AdvisorEntry, AdvisorKind, AdvisorMode, LastTeamUseRecord, TeamCaptainPreset, TeamCategory, TeamCategoryAssignment, TeamPreset, TeamSelectionRecord } from './types.ts';
 /** Advisor kind identities this plugin defines; see {@link AdvisorKind}. */
 export declare const ADVISOR_TYPES: readonly ["general-text"];
 /**
@@ -76,6 +76,22 @@ export interface Config {
     advisoryMode: Volatile<AdvisorMode>;
     /** Whether Watchdog is active for Team preset sessions. */
     watchdogEnabled: Volatile<boolean>;
+    /**
+     * Whether a new Session starts on the last Team switch and selection.
+     *
+     * Off by default: a deployment that never opted in keeps the Host's own
+     * behaviour, where a new Session starts with Agent Teams off and no Team.
+     * Optional on the interface because a hand-written Config (a test double, an
+     * older embedding) predates the field and must still run.
+     */
+    reuseLastSelection?: Volatile<boolean>;
+    /**
+     * The Team switch and selection the user last chose explicitly.
+     *
+     * Written by the plugin itself, never by the settings page. Optional for the
+     * same reason as {@link Config.reuseLastSelection}.
+     */
+    lastTeamUse?: Volatile<LastTeamUseRecord>;
     /**
      * Identities of the shipped default presets this deployment has been offered.
      *
@@ -232,6 +248,28 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     }>>, "general-text"> | Partial<Record<"general-text", AdvisorEntry>>>, "volatile-defined">;
     advisoryMode: z<"tool" | "proactive", "tool" | "proactive", "volatile-defined">;
     watchdogEnabled: z<boolean, boolean, "volatile-defined">;
+    reuseLastSelection: z<boolean, boolean, "volatile-defined">;
+    lastTeamUse: z<NoInfer<Schemastery.ObjectS<NoInfer<{
+        enabled: z<boolean, boolean, "defined">;
+        teamId: z<string, string, "defined">;
+        roleId: z<string, string, "defined">;
+        /**
+         * Whether the advisor consultation gate was on for the Session this record
+         * remembers. Absent on a document written before the gate was remembered,
+         * which reads as "was off" — the same state that Session actually had.
+         */
+        advisory: z<boolean, boolean, "defined">;
+    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
+        enabled: z<boolean, boolean, "defined">;
+        teamId: z<string, string, "defined">;
+        roleId: z<string, string, "defined">;
+        /**
+         * Whether the advisor consultation gate was on for the Session this record
+         * remembers. Absent on a document written before the gate was remembered,
+         * which reads as "was off" — the same state that Session actually had.
+         */
+        advisory: z<boolean, boolean, "defined">;
+    }>>>, "volatile-defined">;
     seededDefaults: z<NoInfer<string[]>, NoInfer<string[]>, "volatile-defined">;
     freshProvider: z<string, string, "defined">;
     forkProvider: z<string, string, "defined">;
@@ -374,6 +412,28 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     }>>, "general-text"> | Partial<Record<"general-text", AdvisorEntry>>>, "volatile-defined">;
     advisoryMode: z<"tool" | "proactive", "tool" | "proactive", "volatile-defined">;
     watchdogEnabled: z<boolean, boolean, "volatile-defined">;
+    reuseLastSelection: z<boolean, boolean, "volatile-defined">;
+    lastTeamUse: z<NoInfer<Schemastery.ObjectS<NoInfer<{
+        enabled: z<boolean, boolean, "defined">;
+        teamId: z<string, string, "defined">;
+        roleId: z<string, string, "defined">;
+        /**
+         * Whether the advisor consultation gate was on for the Session this record
+         * remembers. Absent on a document written before the gate was remembered,
+         * which reads as "was off" — the same state that Session actually had.
+         */
+        advisory: z<boolean, boolean, "defined">;
+    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
+        enabled: z<boolean, boolean, "defined">;
+        teamId: z<string, string, "defined">;
+        roleId: z<string, string, "defined">;
+        /**
+         * Whether the advisor consultation gate was on for the Session this record
+         * remembers. Absent on a document written before the gate was remembered,
+         * which reads as "was off" — the same state that Session actually had.
+         */
+        advisory: z<boolean, boolean, "defined">;
+    }>>>, "volatile-defined">;
     seededDefaults: z<NoInfer<string[]>, NoInfer<string[]>, "volatile-defined">;
     freshProvider: z<string, string, "defined">;
     forkProvider: z<string, string, "defined">;

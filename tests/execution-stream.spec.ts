@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -89,7 +89,7 @@ interface Harness {
   readonly monitor: TeamExecutionMonitor
   readonly adapter: GatedAdapter
   /** Record the Team one Session has applied, as the plugin runtime does. */
-  readonly apply: (agent: Agent, definition: TeamPreset) => void
+  readonly apply: (agent: Agent, definition: TeamPreset, routeNote?: string) => void
   /** Replace the roster rows one Session's fake Team service reports. */
   readonly teammates: (sessionId: string, rows: readonly MemberRow[]) => void
   /** Make one Session's roster unreadable, as a malformed durable stream does. */
@@ -110,7 +110,7 @@ async function setup(options: {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   const adapter = new GatedAdapter()
   ctx.llm.registerAdapter(['fixture'], adapter)
 
@@ -141,9 +141,13 @@ async function setup(options: {
     config,
     monitor,
     adapter,
-    apply: (agent, definition) => {
+    apply: (agent, definition, routeNote) => {
       // The freezer records the definition fingerprint, exactly as the plugin does.
-      applied.set(agent, { teamId: definition.id, fingerprint: definitionFingerprint(definition) })
+      applied.set(agent, {
+        teamId: definition.id,
+        fingerprint: definitionFingerprint(definition),
+        ...routeNote === undefined ? {} : { routeNote },
+      })
     },
     teammates: (sessionId, next) => { rows.set(sessionId, next) },
     unreadable: (sessionId, next) => {
@@ -185,6 +189,26 @@ async function flush(): Promise<void> {
 }
 
 describe('Team execution stream', () => {
+  it('reports the route fallback as a note on the Team that is really applied', async () => {
+    const h = await setup({ teams: [TEAM_A], selections: SELECTED })
+    const captain = await h.create('s1')
+    // A member route the deployment cannot resolve is a fallback, not a refusal:
+    // the Team still applies and the note explains why the running model differs.
+    h.apply(captain, TEAM_A, 'This Session runs on the model you selected because the route is gone.')
+    const controller = new AbortController()
+    const iterator = h.monitor.stream(controller.signal)[Symbol.asyncIterator]()
+
+    expect((await nextFrame(iterator)).teams).toEqual([{
+      teamId: 'team-1',
+      state: 'idle',
+      busySessions: 0,
+      executingMembers: 0,
+      pendingSessions: 0,
+      notes: ['This Session runs on the model you selected because the route is gone.'],
+    }])
+    controller.abort()
+  }, 20000)
+
   it('opens with the current state and reports a captain-run Team as busy', async () => {
     const h = await setup({ teams: [TEAM_A], selections: SELECTED })
     const captain = await h.create('s1')

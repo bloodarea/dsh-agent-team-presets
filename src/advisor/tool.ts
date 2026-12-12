@@ -19,7 +19,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import type { InferValue, ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { InferValue, ToolResult, ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { ToolCallView, ToolResultView } from '@deepseek-ai/dsh-tools'
 import { advisorKindOf } from './kinds.ts'
 import type { AdvisorKindSpec } from './kinds.ts'
 import type { AdvisorRuntime, ConsultationResult, ResolvedAdvisor } from './types.ts'
@@ -113,9 +114,46 @@ export function registerAdvisorTool(
     },
     output: {
       schema: CONSULT_VALUE_SCHEMA,
+      // The advice is what the caller has to read and act on, so it is rendered
+      // as the Markdown the advisor wrote, first, at full length. A raw
+      // `JSON.stringify` would escape every newline into a literal `\n` and turn
+      // a three-part answer into one unreadable line, and it would put the
+      // provider and token counts in front of the answer. The bookkeeping is
+      // still there, after the advice, because a caller deciding whether to
+      // consult again needs to know what the last one cost.
       render: (_args: unknown, value: InferValue<typeof CONSULT_VALUE_SCHEMA>): [{ type: 'text'; text: string }] => [
-        { type: 'text', text: JSON.stringify(value) },
+        { type: 'text', text: renderConsultation(value) },
       ],
+      // The rendered text is for the model; this keeps the same value reachable
+      // as data for presenters, client renderers, and tests that assert on the
+      // outcome rather than on its prose.
+      presentationMeta: (_args: unknown, value: InferValue<typeof CONSULT_VALUE_SCHEMA>): InferValue<typeof CONSULT_VALUE_SCHEMA> => value,
+    },
+    // The two states a consultation shows in the transcript. Both are pure: a
+    // replay of the session log renders the same cards, so neither may read the
+    // clock, the Session, or any registry. The elapsed time the reader sees is
+    // the client's own timer around the pending card, not a number computed here.
+    presentCall: (args: unknown): ToolCallView => {
+      const advisor = (args as { advisor?: unknown }).advisor
+      return {
+        card: 'generic',
+        title: advisor === undefined || typeof advisor !== 'string'
+          ? '咨询顾问'
+          : `咨询顾问 · ${advisorKindOf(advisor)?.label ?? advisor}`,
+        kind: 'other',
+      }
+    },
+    presentResult: (_args: unknown, result: ToolResult): ToolResultView | undefined => {
+      const value = result.meta as InferValue<typeof CONSULT_VALUE_SCHEMA> | undefined
+      // A failed call or a result without a projection keeps the pending title
+      // and the raw content: there is nothing better to show than what the model
+      // itself was told.
+      if (result.isError || value === undefined) return undefined
+      return {
+        card: 'generic',
+        title: consultationTitle(value),
+        content: [{ type: 'text', text: renderConsultation(value) }],
+      }
     },
     async execute(args, exec) {
       const caller = callingRoot(ctx, exec)
@@ -197,6 +235,40 @@ function callingRoot(ctx: Context, exec: ToolRunContext): Agent {
   return agent
 }
 
+/**
+ * Render one consultation result for the model that asked for it.
+ *
+ * The answer comes first and unescaped: an advisor writes structured Markdown,
+ * and escaping its newlines would flatten the structure the prompt asks it to
+ * produce. Everything else is a single trailing line, so a failed consultation
+ * still says what went wrong without burying the note under metadata.
+ * @param value - the validated tool value.
+ * @returns the model-facing text.
+ */
+export function renderConsultation(value: InferValue<typeof CONSULT_VALUE_SCHEMA>): string {
+  const parts: string[] = []
+  if (value.advice !== undefined && value.advice.trim() !== '') {
+    parts.push(value.advice.trim())
+  } else {
+    // No advice is a real outcome (no-concerns, a refusal, a failure): the note
+    // is the whole answer then, and it must not read as an empty result.
+    parts.push(value.note)
+  }
+  // The note repeats what the advice already implies on success, so it is only
+  // repeated when it adds something the caller cannot infer.
+  if (value.advice !== undefined && value.advice.trim() !== '') {
+    parts.push(`— ${value.note}`)
+  }
+  const facts = [
+    `status: ${value.status}`,
+    value.advisor === undefined ? undefined : `advisor: ${value.advisor.name} (${value.advisor.provider}/${value.advisor.model})`,
+    value.usage === undefined ? undefined : `tokens: ${value.usage.inputTokens} in / ${value.usage.outputTokens} out`,
+    `duration: ${Math.round(value.durationMs / 100) / 10}s`,
+  ].filter((fact): fact is string => fact !== undefined)
+  parts.push(facts.join(' · '))
+  return parts.join('\n\n')
+}
+
 /** The canonical tool value for one settled consultation. */
 function payload(
   settled: ConsultationResult,
@@ -240,4 +312,28 @@ function resolvedIdentity(runtime: AdvisorRuntime): { advisor?: InferValue<typeo
 /** Render the live enabled kinds with their plugin-owned display copy. */
 function describeKinds(kinds: readonly AdvisorKindSpec[]): string {
   return kinds.map(spec => `${spec.kind} (${spec.label}): ${spec.description}`).join('; ')
+}
+/**
+ * The completed title for one consultation.
+ *
+ * It names the advisor and the outcome, because a transcript with several
+ * consultations in it has to be scannable: `ok` reads as a plain label, and
+ * every other status carries the word that tells the reader not to look for
+ * advice that is not there.
+ * @param value - the validated tool value.
+ * @returns the card title.
+ */
+function consultationTitle(value: InferValue<typeof CONSULT_VALUE_SCHEMA>): string {
+  const who = value.advisor === undefined ? '顾问' : value.advisor.name
+  switch (value.status) {
+    case 'ok': return `咨询顾问 · ${who}`
+    case 'truncated': return `咨询顾问 · ${who} · 建议被截断`
+    case 'no-concerns': return `咨询顾问 · ${who} · 无异议`
+    case 'timed-out': return `咨询顾问 · ${who} · 超时`
+    case 'cancelled': return `咨询顾问 · ${who} · 已取消`
+    case 'context-overflow': return `咨询顾问 · ${who} · 上下文超出`
+    case 'unavailable': return '咨询顾问 · 不可用'
+    case 'disabled': return '咨询顾问 · 未开启'
+    case 'rejected': return '咨询顾问 · 已拒绝'
+  }
 }

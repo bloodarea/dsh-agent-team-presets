@@ -59,7 +59,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { assembleContextFor } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import type { SubagentActivation, SubagentActivationSpec } from '@deepseek-ai/dsh-subagent'
 import { LlmAdapter, ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
@@ -232,7 +232,7 @@ async function setup(options: {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx, options.ptc === true ? { tools: { mode: 'ptc' } } : {})
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   if (options.ptc === true) {
     // A non-native surface needs a PTC runtime: without one assembly throws.
     ctx.provide('ptcRuntime', { language: 'typescript', programFormat: 'function-body' })
@@ -449,7 +449,7 @@ async function applied(ctx: Context, agent: Agent) {
   return {
     persona: assembly.sections.find(section => section.name === PERSONA_PREFIX_SECTION)?.text,
     description: memberTool?.description,
-    tools: ctx.tools.schemas(agent).map(schema => schema.name),
+    tools: ctx.tools.getAll(agent).map(schema => schema.name),
   }
 }
 
@@ -567,37 +567,24 @@ describe('HMR/remount repeats itself without changing the classification', () =>
 })
 
 describe('the Agent-owned native executor on a PTC deployment', () => {
-  it('applies a custom policy through native tools and keeps recovery reachable after a busy remount', async () => {
+  it('refuses to install a native surface on a PTC deployment instead of releasing it', async () => {
     const h = await setup({ teams: [definition('A', 'alpha')], selections: SELECTED, ptc: true })
     const captain = await h.create('s1')
-    await waitForPersona(h, captain, 'Captain prompt A')
-
+    // DSH 0.3 allows one root registry per scope and offers no replacement, so a
+    // custom policy on a PTC deployment is refused rather than governing a
+    // transport this plugin never installed. The refusal is the security
+    // property: nothing was released, and the deployment keeps its own surface.
     const wire = await wireTools(h.ctx, captain)
-    expect(wire).not.toContain('run_code')
-    expect(wire).toContain(ALLOWED_TOOL)
-    expect(wire).not.toContain(DENIED_TOOL)
-    expect((await call(h, captain, ALLOWED_TOOL)).isError).toBe(false)
-    expect((await call(h, captain, DENIED_TOOL)).text).toContain(POLICY_DENIES)
+    expect(wire).toEqual(['run_code'])
+    expect((await call(h, captain, DENIED_TOOL)).isError).toBe(true)
 
     await startTask(h, captain)
     await h.remount()
-    await waitForRefusal(h, captain, ALLOWED_TOOL, UNRESTORABLE)
-    // The core executor belongs to the Agent, so unloading the Team plugin
-    // preserves native recovery tools while the new activation quarantines it.
-    const frozenWire = await wireTools(h.ctx, captain)
-    expect(frozenWire).not.toContain('run_code')
-    for (const name of ['get_team_preset', 'send_message', 'list_agents'] as const) {
-      expect(frozenWire, name).toContain(name)
-      expect((await call(h, captain, name)).isError, name).toBe(false)
-    }
-    expect(h.spyBodies).toContain('send_message')
-    expect(h.spyBodies).toContain('list_agents')
-    expect((await call(h, captain, DENIED_TOOL)).text).toContain(UNRESTORABLE)
+    // The refusal survives the remount for the same reason it happened at all.
+    expect(await wireTools(h.ctx, captain)).toEqual(['run_code'])
 
     await h.release()
-    await waitForPersona(h, captain, 'Captain prompt A')
-    expect(await wireTools(h.ctx, captain)).not.toContain('run_code')
-    expect((await call(h, captain, DENIED_TOOL)).text).toContain(POLICY_DENIES)
+    expect(await wireTools(h.ctx, captain)).toEqual(['run_code'])
   })
 
   it('never reads a PTC header that lists only run_code as proof of No team, and cannot widen with it', async () => {
@@ -985,31 +972,26 @@ describe('RESIDUAL WINDOW: a Team task whose captain never assembled a request',
     await h.release()
   })
 
-  it('keeps native tools and the custom policy until its teammate settles across deselection and remount', async () => {
+  it('never narrows a PTC deployment, so there is no policy to keep or lose', async () => {
     const h = await setup({ teams: [definition('A', 'alpha')], selections: SELECTED, ptc: true })
     const captain = await h.create('s1')
-    await waitForPersona(h, captain, 'Captain prompt A')
-    expect(await wireTools(h.ctx, captain)).not.toContain('run_code')
-    // Native requests record the Team marker even when the deployment defaults
-    // to PTC, so a later remount can prove this task's frozen policy.
-    await completeOneTurn(h, captain)
-    expect(h.headerTools(captain)).toContain('spawn_team_member')
+    // DSH 0.3 cannot install a native surface over an existing PTC root, so the
+    // custom policy is refused from the start. That removes the residual window
+    // this case used to pin: there is no plugin-owned surface to freeze, and the
+    // deployment's own transport is never touched.
+    expect(await wireTools(h.ctx, captain)).toEqual(['run_code'])
 
     h.teammates('s1', [teammate('running')])
     h.selections([])
     await settlePlugin()
-    expect((await applied(h.ctx, captain)).persona).toBe('Captain prompt A')
-    expect((await call(h, captain, DENIED_TOOL)).text).toContain(POLICY_DENIES)
+    expect(await wireTools(h.ctx, captain)).toEqual(['run_code'])
     await h.remount()
-    await waitForRefusal(h, captain, DENIED_TOOL, 'selection has since been cleared')
-    expect(await wireTools(h.ctx, captain)).not.toContain('run_code')
-    expect((await call(h, captain, 'get_team_preset')).isError).toBe(false)
+    expect(await wireTools(h.ctx, captain)).toEqual(['run_code'])
 
     h.teammates('s1', [teammate('inactive')])
     h.rosterEvent(captain)
-    await waitForAllowed(h, captain, DENIED_TOOL)
-    expect((await applied(h.ctx, captain)).persona).toBe('')
-    expect(await wireTools(h.ctx, captain)).not.toContain('run_code')
+    await settlePlugin()
+    expect(await wireTools(h.ctx, captain)).toEqual(['run_code'])
     await h.release()
   })
 

@@ -83,13 +83,20 @@
 
 .tabs {
   display: flex;
-  flex-wrap: wrap;
+  /* One row at every width: a narrow panel scrolls the strip sideways instead of
+     dropping the last tab onto a second line, which reads as a separate group
+     and hides the row's own underline. */
+  flex-wrap: nowrap;
   gap: 6px;
   margin-bottom: 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
   border-bottom: 1px solid var(--dsw-alias-border-l2);
 }
 
 .tabs > button {
+  flex: 0 0 auto;
   white-space: nowrap;
 }
 

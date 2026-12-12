@@ -188,7 +188,6 @@ interface AliasState {
  */
 function aliasProvider(alias: string, upstream: SubagentProvider): SubagentProvider {
   const start = upstream.start
-  const prepareContinuable = upstream.prepareContinuable
   return {
     name: alias,
     capabilities: upstream.capabilities,
@@ -197,9 +196,11 @@ function aliasProvider(alias: string, upstream: SubagentProvider): SubagentProvi
     // 0.2.1 made `start` optional on the provider contract (a continuable-only
     // backend omits it), so the alias mirrors exactly the members it delegates.
     ...start === undefined ? {} : { start: (request: Parameters<typeof start>[0]) => start(request) },
-    ...prepareContinuable === undefined
-      ? {}
-      : { prepareContinuable: (request: Parameters<NonNullable<SubagentProvider['prepareContinuable']>>[0]) => prepareContinuable(request) },
+    // DSH 0.3 replaced the `prepareContinuable` method with a declarative
+    // `continuable: true` flag: the continuation manager now owns identity,
+    // history selection, composition and cold resume, so there is no per-provider
+    // preparation left to forward. Mirroring the flag is the whole contract.
+    ...upstream.continuable === true ? { continuable: true as const } : {},
   }
 }
 
@@ -355,7 +356,10 @@ export function registerMemberProviders(
       return
     }
     const { provider } = found
-    if (provider.prepareContinuable === undefined) {
+    // DSH 0.3 states this as a flag rather than a method: a provider that does
+    // not declare `continuable` executes through `start` and its children accept
+    // no further messages, which is exactly what a Team member cannot use.
+    if (provider.continuable !== true) {
       fail(state, `subagent provider "${state.upstreamName}" cannot create continuable children, so it cannot back `
         + `a ${context} Team member.`, 'unsupported', context)
       return

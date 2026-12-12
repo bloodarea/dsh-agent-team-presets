@@ -34,6 +34,9 @@ node_modules/
 # Advisor subsystem; see NOTICE for the upstream attribution and license.
 /references/
 
+# Local DSH skill cache: per-checkout tooling state, never published.
+/.dsh/
+
 # Tool artifacts: never published.
 .brooks-lint-history.json
 __pycache__/

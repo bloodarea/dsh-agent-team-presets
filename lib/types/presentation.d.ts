@@ -16,7 +16,7 @@ export interface WireSnapshot {
  *   surface it will actually run on before changing any durable state.
  * @returns the effective sections and tool names, or undefined when assembly failed.
  */
-export declare function readWire(agent: Agent, selection?: Readonly<ModelSelection>): Promise<WireSnapshot | undefined>;
+export declare function readWire(agent: Agent): Promise<WireSnapshot | undefined>;
 export type NativePresentation = {
     readonly kind: 'already-native';
 } | {
@@ -39,7 +39,7 @@ export type NativePresentation = {
  * @param selection - the route the Session will run on once the application lands.
  * @returns whether a strict policy can govern this Session's tool surface.
  */
-export declare function prepareNativePresentation(agent: Agent, selection?: Readonly<ModelSelection>): Promise<NativePresentation>;
+export declare function prepareNativePresentation(agent: Agent, _selection?: Readonly<ModelSelection>): Promise<NativePresentation>;
 export type PersonaBaseline = {
     readonly kind: 'none';
 } | {

@@ -8,7 +8,9 @@ import {
   ToolCallId,
 } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, UserMessage } from '@deepseek-ai/dsh-llm'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import {
+  captureImages,
   captureMessages,
   captureTranscript,
   MAX_TOOL_RESULT_CHARS,
@@ -28,6 +30,33 @@ function injected(text: string, source: Record<string, unknown>): UserMessage {
 /** One assistant message carrying the given content blocks. */
 function assistant(blocks: readonly ContentBlock[]) {
   return createAssistantMessage({ content: blocks, source: { provider: 'mock', model: 'mock' } })
+}
+
+/** One durable image reference, as the attachment service mints it. */
+function imageRef(name: string): ImageAttachmentRef {
+  return {
+    attachmentId: `att-${name}` as ImageAttachmentRef['attachmentId'],
+    mediaType: 'image/png',
+    bytes: 1_024,
+    width: 64,
+    height: 64,
+    name,
+  }
+}
+
+/** One human user message carrying text and the given image blocks. */
+function humanWithImages(text: string, images: readonly { ref: ImageAttachmentRef; offloaded?: true }[]): UserMessage {
+  return createUserMessage({
+    content: [
+      ...text === '' ? [] : [{ type: 'text' as const, text }],
+      ...images.map(image => ({
+        type: 'image' as const,
+        attachment: image.ref,
+        ...image.offloaded === true ? { offloaded: true as const } : {},
+      })),
+    ],
+    source: { kind: 'user' },
+  })
 }
 
 /** One tool result message. */
@@ -160,6 +189,43 @@ describe('captureTranscript', () => {
       createSystemMessage('SYSTEM'),
       injected('notice', { kind: 'team-watchdog', form: 'notice', summary: 'notice' }),
     ], { maxChars: 1_000 })
-    expect(transcript).toEqual({ text: '', omittedMessages: 0 })
+    expect(transcript).toEqual({ text: '', omittedMessages: 0, images: [] })
+  })
+})
+describe('captureImages', () => {
+  it('carries the images the user attached, in Session order', () => {
+    const first = imageRef('diagram.png')
+    const second = imageRef('screenshot.png')
+    const images = captureImages([
+      humanWithImages('Look at this.', [{ ref: first }]),
+      assistant([{ type: 'text', text: 'I see it.' }]),
+      humanWithImages('And this one.', [{ ref: second }]),
+    ])
+    expect(images).toEqual([first, second])
+  })
+
+  it('leaves out an offloaded image, whose bytes are no longer routed', () => {
+    const kept = imageRef('kept.png')
+    const offloaded = imageRef('offloaded.png')
+    const images = captureImages([
+      humanWithImages('two pictures', [{ ref: kept }, { ref: offloaded, offloaded: true }]),
+    ])
+    expect(images).toEqual([kept])
+  })
+
+  it('ignores images from a producer that is not the user', () => {
+    const foreign = imageRef('foreign.png')
+    const injectedWithImage = createUserMessage({
+      content: [{ type: 'image', attachment: foreign }],
+      source: { kind: 'team-watchdog' } as unknown as UserMessage['source'],
+    })
+    expect(captureImages([injectedWithImage])).toEqual([])
+  })
+
+  it('surfaces the images through captureTranscript beside the bounded text', () => {
+    const ref = imageRef('only.png')
+    const transcript = captureTranscript([humanWithImages('describe this', [{ ref }])], { maxChars: 1_000 })
+    expect(transcript.images).toEqual([ref])
+    expect(transcript.text).toContain('describe this')
   })
 })

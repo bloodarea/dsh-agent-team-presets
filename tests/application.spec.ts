@@ -6,7 +6,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import type { Scope } from '@deepseek-ai/dsh-scope'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -101,7 +101,7 @@ describe('captain tool permissions', () => {
     ))
     Object.assign(agent, { ctx: scope.ctx })
     const app = applyTeamToAgent(ctx, agent, preset([]), { fresh: 'fresh', fork: 'fork' })
-    expect(ctx.tools.schemas(agent).map(tool => tool.name)).toEqual(['spawn_team_member'])
+    expect(ctx.tools.getAll(agent).map(tool => tool.name)).toEqual(['spawn_team_member'])
     expect((await execute(ctx, agent, 'global-allowed'))).toMatchObject({ isError: true })
     expect(allowed).not.toHaveBeenCalled()
     app.dispose()
@@ -116,7 +116,7 @@ describe('captain tool permissions', () => {
     ))
     Object.assign(defaultAgent, { ctx: unrestricted.ctx })
     const defaultApp = applyTeamToAgent(ctx, defaultAgent, preset([], 'all'), { fresh: 'fresh', fork: 'fork' })
-    expect(ctx.tools.schemas(defaultAgent).map(tool => tool.name)).toContain('global-allowed')
+    expect(ctx.tools.getAll(defaultAgent).map(tool => tool.name)).toContain('global-allowed')
     expect(allowed).not.toHaveBeenCalled()
     defaultApp.dispose()
     await unrestricted.dispose()
@@ -130,7 +130,7 @@ describe('captain tool permissions', () => {
     await mountAgentLoopTestDependencies(ctx)
     // Creation admission reads the depth cap from `subagents` before it writes
     // anything durable; without it the member tool refuses instead of running.
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     const storeRoot = await mkdtemp(join(tmpdir(), 'team-presets-application-store-'))
     temporary.push(storeRoot)
     const storage = await mountMemberStorage(ctx, storeRoot)
@@ -166,7 +166,7 @@ describe('captain tool permissions', () => {
     const application = applyTeamToAgent(
       ctx, agent, preset(['spawn_team_member'], 'custom', [member([])]), { fresh: 'fresh', fork: 'fork' }, undefined, members,
     )
-    expect(ctx.tools.schemas(agent).map(tool => tool.name)).toContain('member-only-global-tool')
+    expect(ctx.tools.getAll(agent).map(tool => tool.name)).toContain('member-only-global-tool')
     const result = await execute(ctx, agent, 'spawn_team_member', { member: 'reviewer', task: 'review' })
     expect(result.isError, JSON.stringify(result.content)).toBe(false)
     expect(startActivation).toHaveBeenCalledOnce()

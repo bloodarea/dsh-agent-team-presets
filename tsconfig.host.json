@@ -19,6 +19,7 @@
     "src/failure-classify.ts",
     "src/failure-ledger.ts",
     "src/idle-wait.ts",
+    "src/last-team-use.ts",
     "src/idle-wait-notice.ts",
     "src/tool-catalog.ts",
     "src/team-catalog.ts",

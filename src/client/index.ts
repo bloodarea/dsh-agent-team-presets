@@ -17,6 +17,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { AdvisorToolRow, ADVISOR_TOOLVIEW_KEY, ADVISOR_TOOLVIEW_LOCALE } from './AdvisorToolRow.tsx'
 import { ComposerTeamSelect } from './ComposerTeamSelect.tsx'
 import { AdvisoryModeToggle } from './AdvisoryModeToggle.tsx'
 import type { AdvisoryModeToggleInjected } from './AdvisoryModeToggle.tsx'
@@ -200,6 +201,18 @@ function registerUi(ctx: ClientContext, skills: TeamSkillsController, cardPatche
       },
     }),
   }, TeamRosterAction)), 'agent-team-presets: header roster')
+
+  // The advisor's own transcript row. `tool.call.toolview` is a keyed slot
+  // dispatched by wire tool name, so claiming `consult_advisor` replaces the
+  // generic tool row for this one tool and leaves every other row alone. A
+  // consultation is the one call in a Session whose whole point is that it
+  // blocks the Agent while another model answers, which the generic row cannot
+  // express.
+  ctx.effect(() => ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
+    name: 'tool.call.toolview',
+    key: ADVISOR_TOOLVIEW_KEY,
+    locale: ADVISOR_TOOLVIEW_LOCALE,
+  }, AdvisorToolRow)), 'agent-team-presets: advisor tool row')
 
   ctx.effect(() => ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left',

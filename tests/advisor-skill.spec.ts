@@ -87,11 +87,39 @@ function live(registered: readonly Registered[]): Registered[] {
 }
 
 describe('advisor consultation skill content', () => {
-  it('states when consulting is worth it and when it is not', () => {
-    expect(ADVISOR_SKILL_CONTENT).toContain('重要技术方案选择')
-    expect(ADVISOR_SKILL_CONTENT).toContain('多次尝试未解决')
-    expect(ADVISOR_SKILL_CONTENT).toContain('不要为了调用而调用')
-    expect(ADVISOR_SKILL_CONTENT).toContain('不要用顾问替代自己的调查')
+  it('states the one criterion that decides whether consulting is worth it', () => {
+    // An abstract list of topics leaves the model to guess; the guide has to
+    // give a judgement it can actually apply to the task in front of it.
+    expect(ADVISOR_SKILL_CONTENT).toContain('做错的代价高')
+    expect(ADVISOR_SKILL_CONTENT).toContain('不容易发现错')
+    expect(ADVISOR_SKILL_CONTENT).toContain('两个条件同时成立才值得问')
+  })
+
+  it('names the concrete situations the criterion covers', () => {
+    expect(ADVISOR_SKILL_CONTENT).toContain('需求条目多')
+    expect(ADVISOR_SKILL_CONTENT).toContain('先定方案再动手')
+    expect(ADVISOR_SKILL_CONTENT).toContain('反复排查')
+    expect(ADVISOR_SKILL_CONTENT).toContain('快模型干活，强模型把关')
+  })
+
+  it('names the four moments worth consulting at, and the order that matters', () => {
+    expect(ADVISOR_SKILL_CONTENT).toContain('动手前')
+    expect(ADVISOR_SKILL_CONTENT).toContain('卡住时')
+    expect(ADVISOR_SKILL_CONTENT).toContain('准备换方向时')
+    expect(ADVISOR_SKILL_CONTENT).toContain('认为完成时')
+    // Reviewing before the artifact is saved gives the advisor nothing to check.
+    expect(ADVISOR_SKILL_CONTENT).toContain('先把产物写进文件、保存好结果')
+  })
+
+  it('keeps the cheap cases out, and says why they are cheap', () => {
+    expect(ADVISOR_SKILL_CONTENT).toContain('改一句文案')
+    expect(ADVISOR_SKILL_CONTENT).toContain('做错的代价本身就很低')
+    expect(ADVISOR_SKILL_CONTENT).toContain('能自己读代码、跑测试、查文档确认的事')
+  })
+
+  it('tells the agent to disagree out loud instead of quietly ignoring advice', () => {
+    expect(ADVISOR_SKILL_CONTENT).toContain('说明分歧')
+    expect(ADVISOR_SKILL_CONTENT).toContain('默默忽略一条建议')
   })
 
   it('explains how to put a question together', () => {
@@ -140,7 +168,10 @@ describe('advisor consultation skill content', () => {
     expect(ADVISOR_SKILL_NAME).toBe('advisor-consultation')
     expect(ADVISOR_SKILL_DESCRIPTION.length).toBeGreaterThan(20)
     expect(ADVISOR_SKILL_DESCRIPTION.length).toBeLessThan(200)
-    expect(ADVISOR_SKILL_WHEN_TO_USE).toContain('简单、明确、低风险')
+    // Discovery copy has to name the same criterion the body teaches, or the
+    // model routes on a different rule than the one it reads after loading.
+    expect(ADVISOR_SKILL_WHEN_TO_USE).toContain('代价高')
+    expect(ADVISOR_SKILL_WHEN_TO_USE).toContain('不容易发现错')
   })
 })
 
@@ -283,5 +314,28 @@ describe('advisor consultation skill registration', () => {
     registerAdvisorSkill(ctx, { enabled: () => true, kinds: () => [generalText] })
     await settle()
     expect(live(registered)[0]?.content).toContain('general-text')
+  })
+})
+
+describe('advisor behaviour boundaries', () => {
+  it('says the advisor never acts, so the agent keeps every real operation', () => {
+    // The user-facing answer to "will the advisor change my files or run
+    // commands?" has to be visible to the agent too, or it may delegate work the
+    // advisor physically cannot do and then report success.
+    expect(ADVISOR_SKILL_CONTENT).toContain('所有实际操作都由你完成')
+    expect(ADVISOR_SKILL_CONTENT).toContain('不能执行命令、不能改文件')
+    expect(ADVISOR_SKILL_CONTENT).toContain('不会替你读文件、跑命令或改代码')
+  })
+
+  it('treats a decided next step as a reason not to consult', () => {
+    // Without this the guide only lists task shapes, and a task whose next move
+    // a tool result already settled still looks like a candidate.
+    expect(ADVISOR_SKILL_CONTENT).toContain('下一步已经由工具输出决定')
+    expect(ADVISOR_SKILL_CONTENT).toContain('把同一个决定重做一遍')
+  })
+
+  it('does not let the count of consultations stand in for quality', () => {
+    expect(ADVISOR_SKILL_CONTENT).toContain('不要因为「没咨询过」而咨询')
+    expect(ADVISOR_SKILL_CONTENT).toContain('咨询次数不是质量指标')
   })
 })

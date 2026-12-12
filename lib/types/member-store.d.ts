@@ -75,9 +75,9 @@ export declare const memberRecordSchema: z.ZodObject<{
         fresh: "fresh";
     }>;
     lifecycle: z.ZodEnum<{
+        bound: "bound";
         failed: "failed";
         intent: "intent";
-        bound: "bound";
     }>;
     childSessionId: z.ZodOptional<z.ZodString>;
     updatedAt: z.ZodNumber;

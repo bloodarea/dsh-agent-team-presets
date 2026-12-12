@@ -88,8 +88,10 @@ describe('the composer member panel', () => {
     // Captain click keeps the existing Team selection semantics, which clear a
     // member role; member click names the stable identity.
     expect(composer).toMatch(/onClick=\{\(\) => \{ choose\(hoverTeam\.id\) \}\}/)
-    expect(composer).toContain('props.selectTeam(String(sessionId), teamId)')
-    expect(composer).toContain('props.selectMember(String(sessionId), teamId, memberId)')
+    // The observed Agent Teams mode rides along, so the write that carries the
+    // selection carries the switch it was made under.
+    expect(composer).toContain('props.selectTeam(String(sessionId), teamId, teamModeEnabled)')
+    expect(composer).toContain('props.selectMember(String(sessionId), teamId, memberId, teamModeEnabled)')
     expect(composer).toContain('void props.selectMember(')
   })
 
@@ -169,12 +171,14 @@ describe('the member panel stylesheet', () => {
 
 describe('the injected member-selection face', () => {
   it('exposes selectMember beside selectTeam on the controller face', () => {
-    expect(controller).toContain('selectMember: (sessionId: string, teamId: string, roleId: string) => this.selectMember(sessionId, teamId, roleId)')
-    expect(controller).toContain('selectMember: (sessionId: string, teamId: string, roleId: string) => Promise<void>')
-    expect(controller).toContain('async selectMember(sessionId: string, teamId: string, roleId: string): Promise<void>')
-    // Both paths share the same fence/retry/failure body.
-    expect(controller).toContain('return this.applySelection(sessionId, teamId, roleId)')
-    expect(controller).toContain('return this.applySelection(sessionId, teamId, undefined)')
+    expect(controller).toContain('selectMember: (sessionId: string, teamId: string, roleId: string, teamMode?: boolean) => this.selectMember(sessionId, teamId, roleId, teamMode)')
+    expect(controller).toContain('selectMember: (sessionId: string, teamId: string, roleId: string, teamMode?: boolean) => Promise<void>')
+    expect(controller).toContain('async selectMember(sessionId: string, teamId: string, roleId: string, teamMode?: boolean): Promise<void>')
+    // Both paths share the same fence/retry/failure body, and both carry the
+    // Agent Teams mode the control was drawn under: the Host's own edge for a
+    // selection change cannot record the preference, so the click has to.
+    expect(controller).toContain('return this.applySelection(sessionId, teamId, roleId, teamMode)')
+    expect(controller).toContain('return this.applySelection(sessionId, teamId, undefined, teamMode)')
   })
 })
 

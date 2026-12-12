@@ -12,7 +12,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { assembleContextFor } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import type { SubagentActivation, SubagentActivationSpec } from '@deepseek-ai/dsh-subagent'
 import { LlmAdapter, ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
@@ -184,7 +184,7 @@ async function setup(options: {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
 
   const adapter = new GatedAdapter()
   ctx.llm.registerAdapter(['fixture'], adapter)
@@ -288,7 +288,7 @@ async function applied(ctx: Context, agent: Agent) {
     persona: assembly.sections.find(section => section.name === PERSONA_PREFIX_SECTION)?.text,
     briefing: assembly.sections.find(section => section.name === 'agent-team-presets:briefing')?.text,
     description: memberTool?.description,
-    tools: ctx.tools.schemas(agent).map(schema => schema.name),
+    tools: ctx.tools.getAll(agent).map(schema => schema.name),
   }
 }
 
@@ -751,7 +751,7 @@ describe('application lifecycle across status edges', () => {
 
     await h.fiber.dispose()
     expect(h.ctx.tools.get('spawn_team_member', captain)).toBeUndefined()
-    expect(h.ctx.tools.schemas(captain).map(schema => schema.name)).toContain(DENIED_TOOL)
+    expect(h.ctx.tools.getAll(captain).map(schema => schema.name)).toContain(DENIED_TOOL)
 
     // A disposed plugin keeps no listener: a later stored change registers nothing.
     h.teams([definition('B', 'beta')])
@@ -785,7 +785,7 @@ describe('application lifecycle across status edges', () => {
     const ctx = new Context()
     contexts.push(ctx)
     await mountAgentLoopTestDependencies(ctx)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     const adapter = new GatedAdapter()
     ctx.llm.registerAdapter(['fixture'], adapter)
     for (const name of [ALLOWED_TOOL, DENIED_TOOL]) ctx.tools.register({

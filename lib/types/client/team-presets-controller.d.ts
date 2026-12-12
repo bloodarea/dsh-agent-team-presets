@@ -3,13 +3,13 @@
  * plus the per-Session Team selection the composer control writes.
  */
 import type { Context } from '@deepseek-ai/cordis';
-import type { ModelCatalog } from '@deepseek-ai/dsh-api-remotes/client';
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller/types';
 import { type SnapshotStore } from '@deepseek-ai/dsh-client-store';
 import type { MemberTargetRewrite } from '../presets.ts';
 import type { OfficialSkillTransfer, TeamPresetImportFailure, TeamPresetTransfer } from '../preset-transfer.ts';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
 import type { TeamRosterValue } from '../types.ts';
-import type { AdvisorEntry, AdvisorMode, TeamAgentPreset, TeamCaptainPreset, TeamCategory, TeamCategoryAssignment, TeamExecutionRow, TeamExecutionState, TeamPreset, TeamSkillAssetView, ToolChoice } from '../types.ts';
+import type { AdvisorEntry, AdvisorMode, LastTeamUseRecord, TeamAgentPreset, TeamCaptainPreset, TeamCategory, TeamCategoryAssignment, TeamExecutionRow, TeamExecutionState, TeamPreset, TeamSkillAssetView, ToolChoice } from '../types.ts';
 /**
  * Loader entry id of the Host row that owns the Team preset namespace. Spelled
  * here rather than imported: a client package must not depend on a Host package.
@@ -56,6 +56,12 @@ export interface TeamPresetsState {
     readonly watchdogEnabled: boolean | undefined;
     /** Result of the most recent attempt to change the Watchdog setting. */
     readonly watchdogWrite: 'idle' | 'saving' | 'saved' | 'failed';
+    /** Whether a new Session starts on the last Team switch and selection, when the namespace exposes it. */
+    readonly reuseLastSelection: boolean | undefined;
+    /** Result of the most recent attempt to change the reuse setting. */
+    readonly reuseLastWrite: 'idle' | 'saving' | 'saved' | 'failed';
+    /** The combination the last explicit choice left behind, when one was recorded. */
+    readonly lastTeamUse: LastTeamUseRecord | undefined;
     /**
      * Sessions whose Advisory team consultation is switched on.
      *
@@ -397,6 +403,8 @@ export declare class TeamPresetsController {
     /** The last category write this client could not complete, until the next attempt. */
     private categoryFailure;
     private watchdogWrite;
+    /** Result of the most recent reuse-setting write, until the next attempt. */
+    private reuseLastWrite;
     /** Result of the most recent Advisory gate write, until the next attempt. */
     private advisoryWrite;
     /** The Session whose Advisory gate write is crossing the wire, if any. */
@@ -740,6 +748,8 @@ export declare class TeamPresetsController {
     setCategory(teamId: string, categoryId: string): Promise<boolean>;
     /** Save the global Watchdog setting through the shared namespace write queue. */
     setWatchdogEnabled(enabled: boolean): Promise<void>;
+    /** Save the global "reuse the last Team choice" setting through the same write queue. */
+    setReuseLastSelection(enabled: boolean): Promise<void>;
     /**
      * Whether the advisor page may write at all.
      *
@@ -818,9 +828,10 @@ export declare class TeamPresetsController {
      * instead of being overwritten by the array this attempt first built.
      * @param sessionId - the Session whose Team changes.
      * @param teamId - the selected Team identity; undefined clears the selection.
+     * @param teamMode - Agent Teams mode the control observed, so the choice is remembered with it.
      * @returns once the write settled; the outcome is published on {@link store}.
      */
-    selectTeam(sessionId: string, teamId: string | undefined): Promise<void>;
+    selectTeam(sessionId: string, teamId: string | undefined, teamMode?: boolean): Promise<void>;
     /**
      * Point one Session at a single member of a Team.
      *
@@ -834,9 +845,10 @@ export declare class TeamPresetsController {
      * @param sessionId - the Session whose selection changes.
      * @param teamId - the Team the member belongs to.
      * @param roleId - the member's stable role identity.
+     * @param teamMode - Agent Teams mode the control observed, so the choice is remembered with it.
      * @returns once the write settled; the outcome is published on {@link store}.
      */
-    selectMember(sessionId: string, teamId: string, roleId: string): Promise<void>;
+    selectMember(sessionId: string, teamId: string, roleId: string, teamMode?: boolean): Promise<void>;
     /**
      * Write one Session selection, captain-led or member-scoped.
      *
@@ -923,6 +935,8 @@ export interface TeamPresetsInjected {
     discard: () => void;
     /** Save the global Watchdog setting immediately. */
     setWatchdogEnabled: (enabled: boolean) => Promise<void>;
+    /** Save the global "reuse the last Team choice" setting immediately. */
+    setReuseLastSelection: (enabled: boolean) => Promise<void>;
     /** Switch one Session's Advisory team consultation on or off. */
     setAdvisoryEnabled: (sessionId: string, enabled: boolean) => Promise<void>;
     /** Save global advisor availability. */
@@ -930,9 +944,9 @@ export interface TeamPresetsInjected {
     setAdvisorEntry: (kind: string, patch: Partial<AdvisorEntry>) => Promise<boolean>;
     /** Select on-demand consultation or automatic review. */
     setAdvisoryMode: (mode: AdvisorMode) => Promise<void>;
-    selectTeam: (sessionId: string, teamId: string | undefined) => Promise<void>;
+    selectTeam: (sessionId: string, teamId: string | undefined, teamMode?: boolean) => Promise<void>;
     /** Apply one Team and talk to one of its members individually. */
-    selectMember: (sessionId: string, teamId: string, roleId: string) => Promise<void>;
+    selectMember: (sessionId: string, teamId: string, roleId: string, teamMode?: boolean) => Promise<void>;
     loadCatalogue: () => void;
     /** Re-read both catalogues from the Host, discarding anything already held. */
     refreshCatalogue: () => void;

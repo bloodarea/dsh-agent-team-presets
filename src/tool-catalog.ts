@@ -172,13 +172,13 @@ export default class TeamPresetsToolCatalog extends TypertRemoteService {
         })
       }
     }
-    add(this.ctx.tools.schemas())
+    add(this.ctx.tools.getAll())
     const presets = this.ctx.get('agentPresets')
     if (presets !== undefined) {
       for (const preset of await presets.list()) {
         if (preset.broken !== undefined) throw new Error(`Cannot read tools of preset "${preset.id}": ${preset.broken}`)
         const lease = await presets.acquireScope(preset.id)
-        try { add(this.ctx.tools.schemas(lease.key)) }
+        try { add(this.ctx.tools.getAll(lease.key)) }
         finally { await lease[Symbol.asyncDispose]() }
       }
     }

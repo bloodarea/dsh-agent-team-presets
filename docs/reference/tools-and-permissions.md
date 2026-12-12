@@ -1,6 +1,6 @@
 # Tools and permissions
 
-Root sessions expose six tools that read and maintain Team presets and Team Skills, and every captain and member role carries its own tool policy. This page records that tool surface, the two policy modes, the guarantee a member's first turn depends on, and where the allow-list stops.
+Root sessions expose six tools that read and maintain Team presets and Team Skills, plus a seventh that is registered only while advisor consultation is enabled for the Session, and every captain and member role carries its own tool policy. This page records that tool surface, the two policy modes, the guarantee a member's first turn depends on, and where the allow-list stops.
 
 [中文](<tools-and-permissions.zh.md>) · [Documentation index](../index.md) · [README](../../README.md)
 
@@ -12,6 +12,10 @@ Root sessions register tools allowing agents to inspect and update presets and s
 
 - **`get_team_preset`**: Reads the active or specified Team preset, returning its purpose, role descriptions, prompts, roster, and settings revision.
 - **`update_team_preset`**: Updates team/captain descriptions and member prompts/descriptions using compare-and-set revision checks. Requires direct human turn and Host approval. Returns `team-busy` if affected members are currently active.
+
+### Advisor tool
+
+- **`consult_advisor`**: Asks an advisor for a second opinion on the Session's work and returns its advice as text. Registered **only** when both switches are on — the global advisor switch and this Session's consultation gate — and only in `tool` intervention mode; in `proactive` mode the Runtime reviews instead and this tool is absent. Root Session only. The advisor receives no tools and cannot read the workspace, run a command, or change a file; see [Advisor consultation](../guide/advisor.md).
 
 ### Team Skill tools
 

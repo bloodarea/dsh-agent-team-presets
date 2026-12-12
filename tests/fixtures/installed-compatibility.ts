@@ -26,16 +26,31 @@ interface CompatibilityModule {
 }
 
 const root = checkoutRoot()
-const implementationPath = join(root, 'packages/boot/app-boot/src/plugin-compatibility.ts')
-if (!existsSync(implementationPath)) {
-  throw new Error(`The checkout under test does not provide ${implementationPath}; cannot verify the declaration against the installed Host.`)
+/**
+ * Locate the installed checker in either layout.
+ *
+ * A monorepo checkout keeps it under `packages/boot/app-boot/src`; a published
+ * install keeps the same source inside the package it ships, under
+ * `node_modules/@deepseek-ai/dsh-app-boot/src`. Both are the same file, so the
+ * fixture accepts whichever the checkout actually has.
+ */
+const candidates = [
+  join(root, 'packages/boot/app-boot/src/plugin-compatibility.ts'),
+  join(root, 'node_modules/@deepseek-ai/dsh-app-boot/src/plugin-compatibility.ts'),
+]
+const implementationPath = candidates.find(path => existsSync(path))
+if (implementationPath === undefined) {
+  throw new Error(`The checkout under test provides none of ${candidates.join(', ')}; cannot verify the declaration against the installed Host.`)
 }
+const appBootPackage = existsSync(join(root, 'packages/boot/app-boot/package.json'))
+  ? join(root, 'packages/boot/app-boot/package.json')
+  : join(root, 'node_modules/@deepseek-ai/dsh-app-boot/package.json')
 
 // Node's own resolution from the package that depends on semver, so the same
 // module instance the installed checker loaded is the one bound below. This is
 // resolved from a file URL, never by package specifier: this repository has no
 // dependency on semver of its own.
-const requireFromAppBoot = createRequire(join(root, 'packages/boot/app-boot/package.json'))
+const requireFromAppBoot = createRequire(appBootPackage)
 const semverPath = requireFromAppBoot.resolve('semver')
 /** The real `semver` module plus the range parser this repository's test needs. */
 export const semver = requireFromAppBoot('semver') as SemverLike & { validRange(range: string): string | null }

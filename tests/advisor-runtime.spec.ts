@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import { createUserMessage, LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions, LlmResolvedModelInfo, ModelModality, StreamChunk } from '@deepseek-ai/dsh-llm'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { createAdvisorRuntime } from '../src/advisor/runtime.ts'
 import type { AdvisorConfig } from '../src/advisor/runtime.ts'
@@ -76,12 +77,17 @@ interface Harness {
 async function setup(options: {
   advisors?: Partial<Record<AdvisorKind, AdvisorEntry>>
   script?: ConstructorParameters<typeof MockAdapter>[0]
+  modalities?: readonly ModelModality[]
 } = {}): Promise<Harness> {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
-  await ctx.plugin(AgentLoop, { agents: [] })
-  const adapter = new MockAdapter(options.script ?? [], { efforts: [{ id: ReasoningEffortId('high'), name: 'High' }] })
+  await ctx.plugin(AgentLoop)
+  const adapter = new MockAdapter(
+    options.script ?? [],
+    { efforts: [{ id: ReasoningEffortId('high'), name: 'High' }] },
+    options.modalities,
+  )
   ctx.llm.registerAdapter(['mock'], adapter)
   const stall = new StallingAdapter()
   ctx.llm.registerAdapter(['stall'], stall)
@@ -322,4 +328,83 @@ describe('registry-owned request settings', () => {
     expect(content.length).toBeLessThanOrEqual(ADVISOR_KINDS[0]!.budgets.maxContextChars)
     expect(content).toContain('…')
   })
+})
+
+describe('advisor image input', () => {
+  /** One durable image reference, as the attachment service mints it. */
+  function imageRef(name: string): ImageAttachmentRef {
+    return {
+      attachmentId: `att-${name}` as ImageAttachmentRef['attachmentId'],
+      mediaType: 'image/png',
+      bytes: 1_024,
+      width: 64,
+      height: 64,
+      name,
+    }
+  }
+
+  /** One user message carrying text and an image, as a real attachment does. */
+  function withImage(ref: ImageAttachmentRef) {
+    return createUserMessage({
+      content: [
+        { type: 'text', text: 'What is wrong with this screenshot?' },
+        { type: 'image', attachment: ref },
+      ],
+      source: { kind: 'user' },
+    })
+  }
+
+  it('sends the image when the configured route accepts images', async () => {
+    const ref = imageRef('shot.png')
+    const h = await setup({ script: [textResponse('agent turn'), textResponse('The button is clipped.')], modalities: ['text', 'image'] })
+    h.agent.followup(withImage(ref))
+    await h.agent.whenIdle()
+
+    const result = await h.runtime.consult(request(h))
+    expect(result.outcome).toBe('ok')
+    const sent = h.adapter.requests.at(-1)?.messages.at(-1)
+    expect(sent?.content).toEqual([
+      expect.objectContaining({ type: 'text', text: expect.stringContaining('1 image(s) the user attached') }),
+      { type: 'image', attachment: ref },
+    ])
+  }, 20000)
+
+  it('drops the image and says so when the route declares text only', async () => {
+    const ref = imageRef('shot.png')
+    const h = await setup({ script: [textResponse('agent turn'), textResponse('I cannot see images.')], modalities: ['text'] })
+    h.agent.followup(withImage(ref))
+    await h.agent.whenIdle()
+
+    const result = await h.runtime.consult(request(h))
+    expect(result.outcome).toBe('ok')
+    const sent = h.adapter.requests.at(-1)?.messages.at(-1)
+    expect(sent?.content).toEqual([
+      expect.objectContaining({
+        type: 'text',
+        text: expect.stringContaining('1 further image(s) could not be sent'),
+      }),
+    ])
+  }, 20000)
+
+  it('treats an undeclared route as text only rather than sending blindly', async () => {
+    const ref = imageRef('shot.png')
+    const h = await setup({ script: [textResponse('agent turn'), textResponse('I cannot see images.')] })
+    h.agent.followup(withImage(ref))
+    await h.agent.whenIdle()
+
+    const result = await h.runtime.consult(request(h))
+    expect(result.outcome).toBe('ok')
+    const sent = h.adapter.requests.at(-1)?.messages.at(-1)
+    expect(sent?.content.some(block => block.type === 'image')).toBe(false)
+  }, 20000)
+
+  it('carries no image line at all when the Session had no images', async () => {
+    const h = await setup({ script: [textResponse('agent turn'), textResponse('Looks fine.')], modalities: ['text', 'image'] })
+    h.agent.followup(createUserMessage({ content: [{ type: 'text', text: 'no pictures here' }], source: { kind: 'user' } }))
+    await h.agent.whenIdle()
+
+    await h.runtime.consult(request(h))
+    const sent = h.adapter.requests.at(-1)?.messages.at(-1)
+    expect(sent?.content).toEqual([expect.objectContaining({ type: 'text', text: expect.not.stringContaining('image(s)') })])
+  }, 20000)
 })

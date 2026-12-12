@@ -19,11 +19,13 @@ import { Context } from '@deepseek-ai/cordis'
 import { assembleContextFor } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import { disposeRealTeamContext, settlePlugin, waitForTeamApplication } from './fixtures/plugin-harness.ts'
 import { ReasoningEffortId, ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { bindScopeParent, createScope } from '@deepseek-ai/dsh-scope'
-import { NativeToolExecutor } from '@deepseek-ai/dsh-tool-executor-native'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
+import { PtcToolRegistry } from '@deepseek-ai/dsh-tool-registry-ptc'
+import PtcRuntime from '@deepseek-ai/dsh-ptc-runtime'
 import { readWire } from '../src/presentation.ts'
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -133,7 +135,7 @@ async function stack(options: {
   const storageRoot = await mkdtemp(join(tmpdir(), 'team-presets-injection-storage-'))
   temporary.push(storageRoot)
   const storage = await mountMemberStorage(ctx, storageRoot)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   await ctx.plugin(Subagents)
   await ctx.plugin(Spawn, { providerName: 'spawn' })
   await ctx.plugin(Fork, { providerName: 'fork' })
@@ -277,7 +279,7 @@ describe('a preset-managed member receives its frozen configuration before its f
     })
     // The captain's own allow-list still admits the Session's tools: the
     // member's `read`-only scope never applies upward.
-    const schemas = h.ctx.tools.schemas(h.root).map(schema => schema.name)
+    const schemas = h.ctx.tools.getAll(h.root).map(schema => schema.name)
     expect(schemas).toContain('spawn_team_member')
     expect(schemas).toContain('write')
     expect((await call(h.ctx, h.root, 'read')).isError).toBe(false)
@@ -309,25 +311,35 @@ describe('same-Agent preset switching', () => {
     const h = await stack({ members: [], captainTools: ['read'] })
     const nativeKey = {}
     const ptcKey = {}
+    // A PTC surface requires a runtime service in 0.3; this case only needs the
+    // surface shape, so the runtime never runs a program.
+    await h.ctx.plugin(class extends PtcRuntime {
+      readonly language = 'typescript'
+      readonly isolation = 'process'
+      resolve(request: never): never { return request }
+      async run(): Promise<never> { throw new Error('the switching fixture never runs a program') }
+    })
     await h.ctx.plugin(Object.assign((owner: Context) => {
       const native = createScope(owner, nativeKey)
       const ptc = createScope(owner, ptcKey)
-      native.ctx.tools.setExecutor(new NativeToolExecutor(native.ctx))
-      ptc.ctx.tools.setExecutor({
-        describe: () => ({ schemas: [{ name: 'run_code', description: 'program', parameters: {} }] }),
-        execute: async () => ({ results: [], additionalContexts: [], concluded: false }),
-      })
+      // DSH 0.3 selects root registries: native offers the scope's own tools,
+      // PTC offers only the program transport that a strict policy cannot govern.
+      native.ctx.tools.setRoot(new NativeToolRegistry('native'))
+      // `run_code` is reserved for the PTC transport, so the program surface is
+      // the PTC registry rather than a native one carrying that name.
+      ptc.ctx.tools.setRoot(new PtcToolRegistry(ptc.ctx, { name: 'run_code' }))
     }, { inject: ['tools', 'systemPrompt'] }))
     const binding = bindScopeParent(h.root, nativeKey)
     expect((await readWire(h.root))?.tools).toContain('read')
     binding.rebind(ptcKey)
     h.ctx.emit('agent-preset/selected', h.root.id, 'ptc')
     await settlePlugin()
-    // The Agent-owned native executor keeps the strict policy governable after
-    // its inherited preset changes to PTC.
-    expect(h.ctx.tools.get('spawn_team_member', h.root)).toBeDefined()
-    expect((await readWire(h.root))?.tools).toContain('read')
-    expect((await readWire(h.root))?.tools).not.toContain('run_code')
+    // DSH 0.3 allows one root per scope and offers no replacement, so a preset
+    // that inherits a PTC surface keeps it: the strict policy is refused rather
+    // than silently governing a transport this plugin did not install.
+    expect(h.ctx.tools.get('spawn_team_member', h.root)).toBeUndefined()
+    expect((await readWire(h.root))?.tools).toContain('run_code')
+    expect((await readWire(h.root))?.tools).not.toContain('read')
     binding.rebind(nativeKey)
     h.ctx.emit('agent-preset/selected', h.root.id, 'standard')
     await waitForTeamApplication(h.ctx, h.root)
@@ -367,7 +379,7 @@ describe('reasoning effort follows the member route, not the Session', () => {
     expect(first.reasoningEffort).toBe('low')
   }, 20_000)
 
-  it('refuses a member whose configured effort is unsupported, without falling back to the Session route', async () => {
+  it('falls back to the Session route when the configured effort is unsupported, and says so', async () => {
     const h = await stack({ members: [slot({
       name: 'reviewer',
       description: 'reviews diffs',
@@ -379,23 +391,23 @@ describe('reasoning effort follows the member route, not the Session', () => {
       tools: ['read'],
     })] })
     const spawn = await call(h.ctx, h.root, 'spawn_team_member', { member: 'reviewer', task: 'REVIEW_TASK' })
-    expect(spawn.isError).toBe(true)
-    const text = resultText(spawn)
-    // The route preflight names the unusable route and its effort, so the
-    // captain is told what to correct instead of receiving the Host's generic
-    // "initial prompt was not durably accepted" from inside the member's turn.
-    expect(text).toContain('member-route-strict/strict-model')
-    expect(text).toContain('does not support reasoning effort "max"')
-    // The refusal lands before anything durable or live exists: no roster row,
-    // no snapshot in the unit, and no request on any route.
-    expect((await h.ctx.subagents.listDescendants(h.root.id)).filter(row => row.kind === 'child' && row.mode === 'continuable').filter(row => row.name === 'reviewer')).toHaveLength(0)
-    const unit = await h.storage.readUnit()
-    const records = Object.values((unit?.tables as Record<string, Record<string, unknown>>)?.members ?? {})
-    expect(records).toHaveLength(0)
+    expect(spawn.isError, resultText(spawn)).toBe(false)
+    const payload = JSON.parse(resultText(spawn)) as { configuredRoute?: unknown; routeFallback?: string }
+    // The unusable route is not reported as installed, and the captain is told
+    // the exact cause instead of receiving the Host's generic "initial prompt was
+    // not durably accepted" from inside the member's turn.
+    expect(payload.configuredRoute).toBeUndefined()
+    expect(payload.routeFallback).toContain('member-route-strict/strict-model')
+    expect(payload.routeFallback).toContain('does not support reasoning effort "max"')
+    // The member runs on the Session's route rather than failing outright, which
+    // is what keeps one stale slot from blocking the whole Team.
+    const row = (await h.ctx.subagents.listDescendants(h.root.id)).filter(entry => entry.kind === 'child' && entry.mode === 'continuable').find(member => member.name === 'reviewer')!
+    await vi.waitFor(() => expect(h.lead.requests.some(request => request.sessionId === row.id)).toBe(true), { timeout: 5000 })
+    const fallbackRequest = h.lead.requests.find(request => request.sessionId === row.id)!
+    expect(fallbackRequest).toMatchObject({ provider: 'mock', model: 'lead-model' })
+    // The unusable route itself received nothing.
     expect(h.strict.requests).toHaveLength(0)
     expect(h.member.requests).toHaveLength(0)
-    // No silent downgrade to the Session's route or model.
-    expect(h.lead.requests).toHaveLength(0)
   }, 20_000)
 })
 

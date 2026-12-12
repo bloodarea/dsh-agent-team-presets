@@ -72,6 +72,8 @@ export type TeamPresetsLocaleKey =
   | 'skillsRefresh'
   | 'tabTeams' | 'tabSkills' | 'tabLinks' | 'tabAdvisors' | 'tabGlobal'
   | 'watchdogLabel' | 'watchdogDescription' | 'watchdogUnavailable' | 'watchdogSaved' | 'watchdogSaveFailed'
+  | 'reuseLabel' | 'reuseDescription' | 'reuseUnavailable' | 'reuseSaved' | 'reuseSaveFailed'
+  | 'reuseNext' | 'reuseNextOff' | 'reuseNone'
   // Model-menu Advisory team gate.
   | 'advisoryLabel' | 'advisoryInfoLabel' | 'advisoryDescription' | 'advisoryFailed' | 'advisorySaveFailed'
   // Advisor settings and model-menu routes.
@@ -80,6 +82,15 @@ export type TeamPresetsLocaleKey =
   | 'advisorModeTool' | 'advisorModeToolHint'
   | 'advisorModeProactive' | 'advisorModeProactiveHint'
   | 'advisorSaved' | 'advisorSaveFailed' | 'advisorUnavailable'
+  | 'advisorRow.title' | 'advisorRow.preparing' | 'advisorRow.running' | 'advisorRow.failed'
+  | 'advisorRow.advisorFallback' | 'advisorRow.advice' | 'advisorRow.inspect'
+  | 'advisorRow.waitingSlow' | 'advisorRow.elapsedSeconds' | 'advisorRow.elapsedMinutes'
+  | 'advisorRow.elapsedMinutesSeconds'
+  | 'advisorRow.noConcerns' | 'advisorRow.truncated' | 'advisorRow.timedOut'
+  | 'advisorRow.cancelled' | 'advisorRow.contextOverflow' | 'advisorRow.unavailable'
+  | 'advisorRow.disabled' | 'advisorRow.rejected'
+  | 'advisorRow.copyCode' | 'advisorRow.copiedCode' | 'advisorRow.codeBlock'
+  | 'advisorRow.wrapCode' | 'advisorRow.unwrapCode' | 'advisorRow.footnotes'
   // Card-patch integrations page copy.
   | 'patchIntro' | 'patchUnavailable'
   | 'patchStateAbsent' | 'patchStateUnsupported' | 'patchStatePristine' | 'patchStatePatched' | 'patchStateForeign'
@@ -427,12 +438,45 @@ export const en: Record<TeamPresetsLocaleKey, string> = {
   advisorSaved: 'Advisor settings saved.',
   advisorSaveFailed: 'Could not confirm the advisor settings change. Try again.',
   advisorUnavailable: 'This host does not expose the advisor settings.',
+  'advisorRow.title': 'Consult advisor',
+  'advisorRow.preparing': 'Consulting the advisor',
+  'advisorRow.running': 'The advisor is answering',
+  'advisorRow.failed': 'The consultation failed',
+  'advisorRow.advisorFallback': 'advisor',
+  'advisorRow.advice': 'Advice',
+  'advisorRow.inspect': 'Inspect',
+  'advisorRow.waitingSlow': 'Waiting {elapsed} · up to {limit} min · sending a message interrupts',
+  'advisorRow.elapsedSeconds': '{seconds}s',
+  'advisorRow.elapsedMinutes': '{minutes}m',
+  'advisorRow.elapsedMinutesSeconds': '{minutes}m {seconds}s',
+  'advisorRow.noConcerns': 'no concerns',
+  'advisorRow.truncated': 'advice truncated',
+  'advisorRow.timedOut': 'timed out',
+  'advisorRow.cancelled': 'cancelled',
+  'advisorRow.contextOverflow': 'context overflow',
+  'advisorRow.unavailable': 'unavailable',
+  'advisorRow.disabled': 'not enabled for this Session',
+  'advisorRow.rejected': 'rejected',
+  'advisorRow.copyCode': 'Copy',
+  'advisorRow.copiedCode': 'Copied',
+  'advisorRow.codeBlock': 'Code',
+  'advisorRow.wrapCode': 'Wrap',
+  'advisorRow.unwrapCode': 'Unwrap',
+  'advisorRow.footnotes': 'Footnotes',
   tabGlobal: 'Global settings',
   watchdogLabel: 'Team Watchdog',
   watchdogDescription: 'Monitors failures in team members and their subagents and notifies the captain. When off, the host handles notifications as usual. Changes are saved immediately.',
   watchdogUnavailable: 'This host does not expose the Team Watchdog setting.',
   watchdogSaved: 'Team Watchdog setting saved.',
   watchdogSaveFailed: 'Could not confirm the Team Watchdog change. Try again.',
+  reuseLabel: 'Reuse the last Team choice',
+  reuseDescription: 'When on, a new Session starts with the collaboration switch and the Team — or the member you talk to individually — that you used last, so its first message needs no setup. Reopening an existing conversation keeps that conversation\'s own choice, and merely reading one never changes what the next new Session gets. Changes are saved immediately.',
+  reuseUnavailable: 'This host does not expose the reuse setting.',
+  reuseSaved: 'Reuse setting saved.',
+  reuseSaveFailed: 'Could not confirm the reuse change. Try again.',
+  reuseNext: 'Next new Session: {value}',
+  reuseNextOff: 'Next new Session: collaboration off.',
+  reuseNone: 'collaboration on, no Team',
   patchIntro: 'These optional patches mark the subagents a Team created on another plugin\'s cards. Each patch replaces that plugin\'s installed browser bundle with one built from the same source plus a small registration service; the original is kept so the change can be undone.',
   patchUnavailable: 'This session cannot read the integrations state.',
   patchStateAbsent: 'not installed',
@@ -853,12 +897,45 @@ export const zh: Record<TeamPresetsLocaleKey, string> = {
   advisorSaved: '顾问设置已保存。',
   advisorSaveFailed: '无法确认顾问设置的更改，请重试。',
   advisorUnavailable: '当前宿主未提供顾问设置。',
+  'advisorRow.title': '咨询顾问',
+  'advisorRow.preparing': '正在咨询顾问',
+  'advisorRow.running': '顾问正在作答',
+  'advisorRow.failed': '本次咨询失败',
+  'advisorRow.advisorFallback': '顾问',
+  'advisorRow.advice': '顾问建议',
+  'advisorRow.inspect': '查看轨迹',
+  'advisorRow.waitingSlow': '已等 {elapsed} · 最长 {limit} 分钟 · 发送消息可打断',
+  'advisorRow.elapsedSeconds': '{seconds} 秒',
+  'advisorRow.elapsedMinutes': '{minutes} 分',
+  'advisorRow.elapsedMinutesSeconds': '{minutes} 分 {seconds} 秒',
+  'advisorRow.noConcerns': '无异议',
+  'advisorRow.truncated': '建议被截断',
+  'advisorRow.timedOut': '已超时',
+  'advisorRow.cancelled': '已取消',
+  'advisorRow.contextOverflow': '上下文超出',
+  'advisorRow.unavailable': '不可用',
+  'advisorRow.disabled': '本会话未开启',
+  'advisorRow.rejected': '已拒绝',
+  'advisorRow.copyCode': '复制',
+  'advisorRow.copiedCode': '已复制',
+  'advisorRow.codeBlock': '代码',
+  'advisorRow.wrapCode': '换行',
+  'advisorRow.unwrapCode': '不换行',
+  'advisorRow.footnotes': '脚注',
   tabGlobal: '全局配置',
   watchdogLabel: '团队保活',
   watchdogDescription: '监测团队成员及其下级代理的运行异常，并通知队长。关闭后，宿主照常处理通知。更改立即保存。',
   watchdogUnavailable: '当前宿主未提供团队保活设置。',
   watchdogSaved: '团队保活设置已保存。',
   watchdogSaveFailed: '无法确认团队保活设置是否已保存，请重试。',
+  reuseLabel: '沿用上次团队配置',
+  reuseDescription: '开启后，新会话会带出最近一次使用的协作开关和团队（或单独对话的成员），可以直接发第一条消息。重新打开已有会话仍保留它自己的选择；单纯查看不会改变下次新会话的默认值。更改立即保存。',
+  reuseUnavailable: '当前宿主未提供沿用设置。',
+  reuseSaved: '沿用设置已保存。',
+  reuseSaveFailed: '无法确认沿用设置是否已保存，请重试。',
+  reuseNext: '下次新会话：{value}',
+  reuseNextOff: '下次新会话：协作关闭。',
+  reuseNone: '协作开启，未选团队',
   patchIntro: '这些可选补丁让其他插件的子代理卡片标出由团队预设创建的子代理。每个补丁用「同一份源码 + 一个很小的注册服务」重建该插件已安装的浏览器包并替换它，原包会被保留，因此随时可以撤回。',
   patchUnavailable: '当前会话无法读取插件联动状态。',
   patchStateAbsent: '未安装',

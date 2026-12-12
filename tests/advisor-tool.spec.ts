@@ -4,12 +4,12 @@ import { executeTool } from './fixtures/execute-tool.ts'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, GenerateOptions } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { createAdvisorRuntime } from '../src/advisor/runtime.ts'
-import { CONSULT_ADVISOR_TOOL, registerAdvisorTool } from '../src/advisor/tool.ts'
+import { CONSULT_ADVISOR_TOOL, registerAdvisorTool, renderConsultation } from '../src/advisor/tool.ts'
 import type { AdvisorEntry, AdvisorKind } from '../src/types.ts'
 import { ADVISOR_KINDS } from '../src/advisor/kinds.ts'
 import type { AdvisorRuntime } from '../src/advisor/types.ts'
@@ -45,7 +45,7 @@ async function setup(options: {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   const adapter = new MockAdapter(options.script ?? [])
   ctx.llm.registerAdapter(['mock'], adapter)
   const handle = await ctx.agents.create({
@@ -76,9 +76,17 @@ function resultText(result: { readonly content: readonly ContentBlock[] }): stri
   return result.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('')
 }
 
-/** The parsed JSON record one tool result carries. */
-function payload(result: { readonly content: readonly ContentBlock[] }): Record<string, unknown> {
-  return JSON.parse(resultText(result)) as Record<string, unknown>
+/**
+ * The structured value one tool result carries.
+ *
+ * Read from `meta`, not by parsing the rendered text: the render is Markdown for
+ * the model, and asserting on its prose would test the formatting instead of the
+ * outcome. A result without `meta` is a tool that stopped declaring its
+ * projector, which every case here depends on.
+ */
+function payload(result: { readonly meta?: unknown }): Record<string, unknown> {
+  expect(result.meta).toBeTypeOf('object')
+  return result.meta as Record<string, unknown>
 }
 
 describe('registration', () => {
@@ -193,7 +201,7 @@ describe('consult_advisor', () => {
 describe('live registry and kind gating', () => {
   it('projects current kind availability dynamically without re-registration', async () => {
     const h = await setup()
-    const description = () => h.ctx.tools.schemas(h.agent).find(tool => tool.name === CONSULT_ADVISOR_TOOL)?.description
+    const description = () => h.ctx.tools.getAll(h.agent).find(tool => tool.name === CONSULT_ADVISOR_TOOL)?.description
     expect(description()).toContain('general-text')
     expect(description()).toContain(ADVISOR_KINDS[0]?.description)
     h.advisors['general-text'] = entry({ enabled: false })
@@ -224,4 +232,147 @@ describe('live registry and kind gating', () => {
       expect(h.adapter.requests).toHaveLength(0)
     },
   )
+})
+
+describe('consultation echo', () => {
+  /**
+   * Render one value through the registered tool's own projection.
+   *
+   * Calling `renderConsultation` directly would pass even if the tool stopped
+   * using it, which is the regression these cases exist to catch: the model only
+   * ever sees what `output.render` produces.
+   */
+  function render(h: { ctx: Context; agent: Agent }, value: Parameters<typeof renderConsultation>[0]): string {
+    const definition = h.ctx.tools.get(CONSULT_ADVISOR_TOOL, h.agent) as { output: { render: (args: unknown, value: unknown) => { type: string; text?: string }[] } }
+    return definition.output.render({}, value).flatMap(block => block.type === 'text' ? [block.text ?? ''] : []).join('')
+  }
+
+  /** A three-part answer, as the prompt asks the advisor to write one. */
+  const STRUCTURED = [
+    '1. Requirements check',
+    '   - "add thousands separators" — met',
+    '2. Risks and how to check them',
+    '   - run npx vitest run',
+    '3. Follow-up on earlier advice',
+    '   - none',
+  ].join('\n')
+
+  it('hands the advice over as the Markdown the advisor wrote', async () => {
+    // Escaping the newlines would collapse the three-part structure into one
+    // unreadable line, which is exactly what the prompt asks the advisor to build.
+    const h = await setup()
+    const text = render(h, {
+      status: 'ok',
+      advisor: { id: 'general-text', name: '通用顾问', provider: 'magpie', model: 'group/glm-free' },
+      advice: STRUCTURED,
+      note: 'The advisor answered; weigh its advice against your own evidence and continue.',
+      durationMs: 4400,
+    })
+    h.dispose()
+    expect(text).not.toContain('\\n')
+    expect(text.startsWith('1. Requirements check')).toBe(true)
+    expect(text).toContain('\n   - run npx vitest run\n')
+  })
+
+  it('puts the answer before the bookkeeping', async () => {
+    const h = await setup()
+    const text = render(h, {
+      status: 'ok',
+      advisor: { id: 'general-text', name: '通用顾问', provider: 'magpie', model: 'group/glm-free' },
+      advice: STRUCTURED,
+      note: 'note',
+      usage: { inputTokens: 1176, outputTokens: 85, totalTokens: 1261 },
+      durationMs: 4400,
+    })
+    h.dispose()
+    expect(text.indexOf('1. Requirements check')).toBe(0)
+    expect(text.lastIndexOf('status: ok')).toBeGreaterThan(text.indexOf('Follow-up'))
+    expect(text).toContain('tokens: 1176 in / 85 out')
+  })
+
+  it('leads with the note when there is no advice to show', async () => {
+    // no-concerns and every failure settle without advice; an empty first line
+    // would read as a result that failed to produce anything.
+    const h = await setup()
+    for (const status of ['no-concerns', 'timed-out', 'disabled', 'rejected'] as const) {
+      const text = render(h, { status, note: `why ${status}`, durationMs: 0 })
+      expect(text.startsWith(`why ${status}`)).toBe(true)
+      expect(text).toContain(`status: ${status}`)
+    }
+    h.dispose()
+  })
+
+  it('keeps a truncated answer visible and says it was cut off', async () => {
+    const h = await setup()
+    const text = render(h, {
+      status: 'truncated',
+      advisor: { id: 'general-text', name: '通用顾问', provider: 'magpie', model: 'g' },
+      advice: 'The CSV issue is real and you should',
+      note: 'The advisor hit its output limit, so its advice may stop mid-sentence.',
+      durationMs: 15000,
+    })
+    h.dispose()
+    expect(text.startsWith('The CSV issue is real')).toBe(true)
+    expect(text).toContain('output limit')
+  })
+})
+
+describe('consultation presentation', () => {
+  /** Reach the registered definition's presentation hooks. */
+  function hooks(h: { ctx: Context; agent: Agent }) {
+    return h.ctx.tools.get(CONSULT_ADVISOR_TOOL, h.agent) as {
+      presentCall?: (args: unknown) => { card: string; title: string } | undefined
+      presentResult?: (args: unknown, result: { content: readonly ContentBlock[]; isError: boolean; meta?: unknown }) => { card: string; title?: string; content?: readonly ContentBlock[] } | undefined
+    }
+  }
+
+  it('shows a pending card titled with the advisor it will ask', async () => {
+    const h = await setup()
+    const view = hooks(h).presentCall?.({ advisor: 'general-text', question: 'Anything to add?' })
+    // The pending state must read as a consultation in progress, and name the
+    // advisor, because the reader is about to wait on that model.
+    expect(view?.card).toBe('generic')
+    expect(view?.title).toContain('咨询顾问')
+    expect(view?.title).toContain('通用顾问')
+    h.dispose()
+  })
+
+  it('falls back to a plain title when no advisor was named', async () => {
+    const h = await setup()
+    expect(hooks(h).presentCall?.({ question: 'Anything to add?' })?.title).toBe('咨询顾问')
+    h.dispose()
+  })
+
+  it('replaces the pending card with the advice once the call settles', async () => {
+    const h = await setup({ script: [textResponse('The tests cover the fix; ship it.')] })
+    const result = await call(h, { question: 'Is the fix complete?' })
+    const view = hooks(h).presentResult?.({ question: 'Is the fix complete?' }, result)
+    // The completed card shows the advice itself, not the raw tool payload.
+    expect(view?.card).toBe('generic')
+    expect(view?.title).toContain('通用顾问')
+    const text = (view?.content ?? []).flatMap(block => block.type === 'text' ? [block.text] : []).join('')
+    expect(text).toContain('The tests cover the fix; ship it.')
+    h.dispose()
+  })
+
+  it('names the outcome in the title when there is no advice to show', async () => {
+    // `call` drives the tool directly, so the advisor consumes the first script
+    // entry; only a test that runs a whole Agent turn needs a lead-in response.
+    const h = await setup({ script: [textResponse('NO_CONCERNS')] })
+    const result = await call(h, { question: 'Anything wrong?' })
+    expect((result.meta as { status?: string }).status).toBe('no-concerns')
+    const view = hooks(h).presentResult?.({ question: 'Anything wrong?' }, result)
+    expect(view, JSON.stringify({ isError: result.isError })).toBeDefined()
+    expect(view?.title).toContain('无异议')
+    h.dispose()
+  })
+
+  it('keeps the raw result when the call failed', async () => {
+    const h = await setup()
+    // A failed call has no projection to show; returning a view would replace
+    // the error text with an empty card.
+    const view = hooks(h).presentResult?.({ question: 'q' }, { content: [{ type: 'text', text: 'boom' }], isError: true })
+    expect(view).toBeUndefined()
+    h.dispose()
+  })
 })

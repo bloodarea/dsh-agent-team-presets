@@ -11,13 +11,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { apply, inject } from '../src/index.ts'
 import { CONSULT_ADVISOR_TOOL } from '../src/advisor/tool.ts'
 import type { AdvisorEntry, TeamPreset } from '../src/types.ts'
 import type { Config } from '../src/config.ts'
 import { mountSubagentDouble } from './fixtures/plugin-harness.ts'
+import { ADVISOR_SKILL_NAME } from '../src/advisor/skill.ts'
 import { team } from './fixtures/team-presets.ts'
 
 const contexts: Context[] = []
@@ -67,7 +68,7 @@ async function setup(
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   const teamsRef = volatileRef<TeamPreset[]>([team([])])
   const selectionsRef = volatileRef([])
   const seededRef = volatileRef<string[]>([])
@@ -80,6 +81,11 @@ async function setup(
     update: vi.fn(async () => {}),
     describe: () => [{ ns: 'agent-team-presets', revision: 0 }],
   })
+  // The consultation guide lives on the global skill layer, so this harness has
+  // to expose one: a registration the test cannot observe is a registration that
+  // can silently stop happening.
+  const skills = fakeSkills()
+  ctx.provide('skills', skills.service)
   const config = {
     teams: teamsRef.ref,
     selections: selectionsRef.ref,
@@ -90,7 +96,29 @@ async function setup(
     freshProvider: 'spawn',
     forkProvider: 'fork',
   } as unknown as Config
-  return { ctx, config, advisoryRef, advisorsRef }
+  return { ctx, config, advisoryRef, advisorsRef, skills }
+}
+
+/**
+ * A skill service that records what was installed.
+ *
+ * `register` returns the disposer the real service returns, so a replaced
+ * registration can be told apart from a leaked one.
+ */
+function fakeSkills() {
+  const registered: { name: string; removed: boolean }[] = []
+  const service = {
+    register(definition: { name: string }) {
+      const entry = { name: definition.name, removed: false }
+      registered.push(entry)
+      return () => { entry.removed = true }
+    },
+  }
+  return {
+    service,
+    registered,
+    live: () => registered.filter(entry => !entry.removed),
+  }
 }
 
 /** Activate the plugin in its own fiber, so the test disposes it as the Loader would. */
@@ -222,4 +250,49 @@ describe('advisor tool and consultation mode', () => {
     await fiber.dispose()
     await handle.dispose()
   })
+})
+
+describe('advisor consultation skill across a settings change', () => {
+  it('advertises the guide when the capability is switched on after activation', async () => {
+    // The settings page flips this long after the plugin mounted. A Session
+    // created afterwards must still be told when consulting is worth a call,
+    // which only happens if the guide is re-registered on the settings edge.
+    const { ctx, config, advisorsRef, skills } = await setup(['s1'], 'tool', {
+      'general-text': { ...ADVISOR, enabled: false },
+    })
+    const fiber = await mount(ctx, config)
+    await settle()
+    expect(skills.live().some(entry => entry.name === ADVISOR_SKILL_NAME)).toBe(false)
+
+    advisorsRef.set({ 'general-text': ADVISOR })
+    ctx.emit('loader/volatile-update', [['advisors']])
+    await settle()
+    expect(skills.live().some(entry => entry.name === ADVISOR_SKILL_NAME)).toBe(true)
+
+    // Switching it back off withdraws the guide with the capability.
+    advisorsRef.set({ 'general-text': { ...ADVISOR, enabled: false } })
+    ctx.emit('loader/volatile-update', [['advisors']])
+    await settle()
+    expect(skills.live().some(entry => entry.name === ADVISOR_SKILL_NAME)).toBe(false)
+
+    await fiber.dispose()
+  }, 20000)
+
+  it('never leaves two live registrations behind across repeated changes', async () => {
+    // The global layer removes by name, so a refresh that installed before the
+    // previous one was gone would leave a duplicate that shadows or deletes.
+    const { ctx, config, advisorsRef, skills } = await setup(['s1'])
+    const fiber = await mount(ctx, config)
+    await settle()
+    for (let round = 0; round < 3; round += 1) {
+      advisorsRef.set({ 'general-text': { ...ADVISOR, enabled: false } })
+      ctx.emit('loader/volatile-update', [['advisors']])
+      await settle()
+      advisorsRef.set({ 'general-text': ADVISOR })
+      ctx.emit('loader/volatile-update', [['advisors']])
+      await settle()
+    }
+    expect(skills.live().filter(entry => entry.name === ADVISOR_SKILL_NAME)).toHaveLength(1)
+    await fiber.dispose()
+  }, 20000)
 })

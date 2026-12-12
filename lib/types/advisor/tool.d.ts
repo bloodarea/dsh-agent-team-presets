@@ -16,9 +16,71 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
+import type { InferValue } from '@deepseek-ai/dsh-tools';
 import type { AdvisorRuntime } from './types.ts';
 /** Tool identity, addressed by presets, tests, and the model. */
 export declare const CONSULT_ADVISOR_TOOL = "consult_advisor";
+declare const CONSULT_VALUE_SCHEMA: {
+    readonly type: "object";
+    readonly additionalProperties: false;
+    readonly properties: {
+        readonly status: {
+            readonly type: "string";
+            readonly required: true;
+            readonly enum: readonly ["ok", "truncated", "no-concerns", "unavailable", "context-overflow", "timed-out", "cancelled", "disabled", "rejected"];
+        };
+        readonly advisor: {
+            readonly type: "object";
+            readonly additionalProperties: false;
+            readonly properties: {
+                readonly id: {
+                    readonly type: "string";
+                    readonly required: true;
+                };
+                readonly name: {
+                    readonly type: "string";
+                    readonly required: true;
+                };
+                readonly provider: {
+                    readonly type: "string";
+                    readonly required: true;
+                };
+                readonly model: {
+                    readonly type: "string";
+                    readonly required: true;
+                };
+            };
+        };
+        readonly advice: {
+            readonly type: "string";
+        };
+        readonly note: {
+            readonly type: "string";
+            readonly required: true;
+        };
+        readonly usage: {
+            readonly type: "object";
+            readonly additionalProperties: false;
+            readonly properties: {
+                readonly inputTokens: {
+                    readonly type: "integer";
+                    readonly required: true;
+                };
+                readonly outputTokens: {
+                    readonly type: "integer";
+                    readonly required: true;
+                };
+                readonly totalTokens: {
+                    readonly type: "integer";
+                };
+            };
+        };
+        readonly durationMs: {
+            readonly type: "integer";
+            readonly required: true;
+        };
+    };
+};
 /**
  * Register the `consult_advisor` tool in one Session-root Agent scope.
  * @param ctx - host context carrying the live agent registry.
@@ -31,3 +93,15 @@ export declare const CONSULT_ADVISOR_TOOL = "consult_advisor";
  *   teammate Session gets an empty disposer and never sees the tool.
  */
 export declare function registerAdvisorTool(ctx: Context, agent: Agent, runtime: AdvisorRuntime, isEnabled: () => boolean): () => void;
+/**
+ * Render one consultation result for the model that asked for it.
+ *
+ * The answer comes first and unescaped: an advisor writes structured Markdown,
+ * and escaping its newlines would flatten the structure the prompt asks it to
+ * produce. Everything else is a single trailing line, so a failed consultation
+ * still says what went wrong without burying the note under metadata.
+ * @param value - the validated tool value.
+ * @returns the model-facing text.
+ */
+export declare function renderConsultation(value: InferValue<typeof CONSULT_VALUE_SCHEMA>): string;
+export {};

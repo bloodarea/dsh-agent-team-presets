@@ -116,8 +116,8 @@ export function subagentServiceDouble(options: SubagentDoubleOptions = {}): Reco
     name,
     capabilities: { agentOptions: true, agentPreset: true, outputSchema: false, depthLimit: true },
     inheritsParentContext: name !== 'spawn',
-    // Presence of this method IS the continuable capability.
-    prepareContinuable: async () => ({}),
+    // The declarative flag IS the continuable capability in 0.3.
+    continuable: true,
     start: async () => { throw new Error('the subagent double does not run children') },
   })
   return {

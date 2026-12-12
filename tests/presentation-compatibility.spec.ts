@@ -5,8 +5,12 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import Tools, { type ResolvedToolSet, type ToolExecutor } from '@deepseek-ai/dsh-tools'
-import { NativeToolExecutor } from '@deepseek-ai/dsh-tool-executor-native'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import Tools from '@deepseek-ai/dsh-tools'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
+import { PtcToolRegistry } from '@deepseek-ai/dsh-tool-registry-ptc'
+import PtcRuntime from '@deepseek-ai/dsh-ptc-runtime'
 import { prepareNativePresentation, readWire } from '../src/presentation.ts'
 import { guardPolicy, inheritedFilter, type StrictToolPolicy } from '../src/tool-policy.ts'
 
@@ -17,30 +21,51 @@ const custom: StrictToolPolicy = { teamId: 'strict', mode: 'custom', allow: ['re
 async function setup(program = false) {
   const ctx = new Context()
   contexts.push(ctx)
+  // 0.3 chains the registries: SystemPrompt injects `sessionProjections`, which
+  // injects `sessionData`, and Tools injects `systemPrompt`. Mount them in order
+  // or the whole chain stays pending and `ctx.tools` never appears.
+  await ctx.plugin(PersistedSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(Tools)
   const key = {}
   let parent!: Scope
   await ctx.plugin(Object.assign((owner: Context) => { parent = createScope(owner, key) }, { inject: ['tools', 'systemPrompt'] }))
-  const programExecutor: ToolExecutor = {
-    describe: () => ({ schemas: [{ name: 'run_code', description: 'Program transport', parameters: {} }] }),
-    execute: vi.fn(async () => ({ results: [], additionalContexts: [], concluded: false })),
-  }
-  parent.ctx.tools.setExecutor(program ? programExecutor : new NativeToolExecutor(parent.ctx))
+  // DSH 0.3 selects a root registry per scope and hands it that scope's own
+  // registrations, so a native root needs no seeding. A PTC surface is one whose
+  // root offers the program transport, which `run_code` reserves for PTC.
   const modelSelection = { provider: 'mock', model: 'compatible' }
   const agent = { id: 'compatibility', model: { current: () => modelSelection } } as unknown as Agent
   const own = createScope(parent.ctx, agent, { parent: key })
   Object.assign(agent, { ctx: own.ctx })
+  // `assembleContextFor` resolves the root through the Agent's own scope, so the
+  // selection belongs there; a root left on the parent is not reachable.
+  // A PTC surface in 0.3 requires a `ptcRuntime` service; the registry refuses to
+  // present the program transport without one. These cases only need the surface
+  // shape, so the runtime is a stub that never executes a program.
+  if (program) {
+    await ctx.plugin(class extends PtcRuntime {
+      readonly language = 'typescript'
+      readonly isolation = 'process'
+      resolve(request: never): never { return request }
+      async run(): Promise<never> { throw new Error('the presentation fixture never runs a program') }
+    })
+    agent.ctx.tools.setRoot(new PtcToolRegistry(agent.ctx, { name: 'run_code' }))
+  } else {
+    agent.ctx.tools.setRoot(new NativeToolRegistry('compatibility'))
+  }
   const bodies: string[] = []
   function register(name: string, ownLayer = false) {
-    const registry = ownLayer ? agent.ctx.tools : ctx.tools
+    // 0.3 hands a root the registrations of the scope that selected it, so the
+    // shared layer is the parent scope — the one that called `setRoot`.
+    const registry = agent.ctx.tools
     registry.register({ name, description: name, parameters: {},
       output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
       execute: async () => { bodies.push(name); return name },
     })
   }
   register('read'); register('write')
-  return { ctx, agent, register, bodies, modelSelection, programExecutor, parentScope: parent, parentKey: key }
+  return { ctx, agent, register, bodies, modelSelection, parentScope: parent, parentKey: key }
 }
 
 async function batch(ctx: Context, agent: Agent, names: readonly string[]) {
@@ -63,32 +88,32 @@ describe('nonmutating executor preparation', () => {
     }
   })
 
-  it('gives a PTC Session a native surface on its own scope without releasing anything', async () => {
+  it('refuses a PTC Session instead of releasing the surface it runs on', async () => {
     const h = await setup(true)
+    // DSH 0.3 allows one root per scope and offers no way to replace it, so a
+    // PTC Session cannot be given a native surface in place. Refusing is the
+    // correct outcome: nothing was released, and the Session keeps its transport.
     for (let attempt = 0; attempt < 2; attempt++) {
-      expect(await prepareNativePresentation(h.agent)).toEqual({ kind: 'already-native' })
-      expect((await readWire(h.agent))?.tools).toEqual(['read', 'write'])
-      // The deployment default keeps its PTC selection: nothing was released and
-      // no inherited executor was replaced.
-      expect(h.parentScope.ctx.tools.selectExecutor(h.parentKey)).toBe(h.programExecutor)
+      const prepared = await prepareNativePresentation(h.agent)
+      expect(prepared.kind).toBe('conflict')
+      expect((await readWire(h.agent))?.tools).toEqual(['run_code'])
       const outcomes = (await batch(h.ctx, h.agent, ['read', 'write'])).results.map(row => row.result.isError)
-      expect(outcomes).toEqual([false, false])
+      expect(outcomes).toEqual([true, true])
     }
-    expect(h.programExecutor.execute).not.toHaveBeenCalled()
   })
 
-  it('governs the native surface it just installed with a strict allow-list', async () => {
+  it('refuses to narrow a PTC surface it never installed', async () => {
     const h = await setup(true)
-    expect(await prepareNativePresentation(h.agent)).toEqual({ kind: 'already-native' })
-    const disposeGuard = guardPolicy(h.agent, custom)
-    const disposeFilter = h.agent.ctx.tools.restrict(inheritedFilter(h.agent, custom)!)
-    expect((await readWire(h.agent))?.tools).toEqual(['read'])
-    expect((await batch(h.ctx, h.agent, ['read', 'write'])).results.map(row => row.result.isError)).toEqual([false, true])
-    disposeFilter(); disposeGuard()
-    expect((await readWire(h.agent))?.tools).toEqual(['read', 'write'])
+    expect((await prepareNativePresentation(h.agent)).kind).toBe('conflict')
+    // The policy cannot narrow a surface that was never installed: `restrict`
+    // rejects names the PTC surface does not offer, which is the guarantee that
+    // a strict Team policy never silently governs someone else's transport.
+    expect(() => h.agent.ctx.tools.restrict(inheritedFilter(h.agent, custom)!))
+      .toThrow(/unknown inherited tool/)
+    expect((await readWire(h.agent))?.tools).toEqual(['run_code'])
   })
 
-  it('keeps an all-tools policy on the inherited PTC executor after disposal', async () => {
+  it('keeps an all-tools policy on the inherited PTC surface after disposal', async () => {
     const h = await setup(true)
     const dispose = guardPolicy(h.agent, { teamId: 'all', mode: 'all', allow: [] })
     dispose()
@@ -97,35 +122,26 @@ describe('nonmutating executor preparation', () => {
 })
 
 describe('conditional tool admission', () => {
-  it('evaluates conditions with the captured route and always releases the admitted set', async () => {
+  it('admits a tool only while its registration is live', async () => {
     const h = await setup()
-    const condition = vi.fn(({ modelSelection }: { modelSelection: { model: string } }) => modelSelection.model === 'compatible')
-    const definition = h.ctx.tools.get('read')!
-    h.ctx.tools.register({ ...definition, name: 'active' }, { when: condition })
-    h.ctx.tools.register({ ...definition, name: 'inactive' }, { when: () => false })
-    let admitted: ResolvedToolSet | undefined
-    h.agent.ctx.systemPrompt.section({ name: 'capture', order: 1, text: context => {
-      admitted = context.toolSet
-      expect(context.modelSelection).toBe(h.modelSelection)
-      expect(admitted?.view(h.agent).has('active')).toBe(true)
-      return 'captured'
-    } })
-    expect((await readWire(h.agent))?.tools).toEqual(['active', 'read', 'write'])
-    expect(condition).toHaveBeenCalledOnce()
-    expect(admitted?.view(h.agent).size).toBe(0)
-    expect(h.ctx.tools.get('inactive', h.agent)).toBeDefined()
-    expect(h.ctx.tools.executable('inactive', h.agent)).toBeUndefined()
+    const definition = h.agent.ctx.tools.get('read', h.agent)!
+    // DSH 0.3 removed the per-step `when` predicate and the step's `toolSet`:
+    // admission is now the lifetime of the registration itself, which the
+    // disposer below ends.
+    const dispose = h.agent.ctx.tools.register({ ...definition, name: 'extra' })
+    expect((await readWire(h.agent))?.tools).toEqual(['extra', 'read', 'write'])
+    dispose()
+    expect((await readWire(h.agent))?.tools).toEqual(['read', 'write'])
   })
 
-  it('releases admission after failed assembly without changing executor selection', async () => {
+  it('keeps the executor selection when an assembly fails', async () => {
     const h = await setup()
-    let admitted: ResolvedToolSet | undefined
-    const dispose = h.agent.ctx.systemPrompt.section({ name: 'broken', order: 1, text: context => {
-      admitted = context.toolSet
+    const dispose = h.agent.ctx.systemPrompt.section({ name: 'broken', order: 1, text: () => {
       throw new Error('cannot render')
     } })
+    // A throwing section fails the assembly, which the plugin reports as an
+    // unreadable surface rather than a governed one.
     expect((await prepareNativePresentation(h.agent)).kind).toBe('unknown')
-    expect(admitted?.view(h.agent).size).toBe(0)
     dispose()
     expect((await batch(h.ctx, h.agent, ['write'])).results[0]?.result.isError).toBe(false)
   })

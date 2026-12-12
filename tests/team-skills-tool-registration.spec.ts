@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import { assembleContextFor } from '@deepseek-ai/dsh-agent'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import { TeamSkillManager } from '../src/team-skills/manager.ts'
 import { TeamSkillStore } from '../src/team-skills/store.ts'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -30,7 +30,7 @@ describe('the Team Skill tool registration', () => {
     const ctx = new Context()
     contexts.push(ctx)
     await mountAgentLoopTestDependencies(ctx)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     const root = await mkdtemp(join(tmpdir(), 'team-skill-tool-reg-'))
     roots.push(root)
     const store = new TeamSkillStore(root)

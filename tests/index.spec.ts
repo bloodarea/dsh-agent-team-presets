@@ -1,7 +1,7 @@
 /** Plugin reconciliation, per-Session application lifecycle, and the tool catalog. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import type { Agent, AgentHandle } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -54,7 +54,7 @@ async function setup(
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   const teamsRef = volatileRef(teams)
   const selectionsRef = volatileRef(selections)
   const seededRef = volatileRef([...seeded])

@@ -12,8 +12,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Subagents from '@deepseek-ai/dsh-subagent'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { provideWorkingDirectoryFixture } from './fixtures/agent-loop-testkit.ts'
 import type { Context as CordisContext } from '@deepseek-ai/cordis'
 import type { SubagentProvider } from '@deepseek-ai/dsh-subagent'
 import {
@@ -58,7 +59,7 @@ function provider(name: string, overrides: Partial<SubagentProvider> = {}): Suba
     name,
     capabilities: { agentOptions: true, agentPreset: true, outputSchema: false, depthLimit: true },
     inheritsParentContext: true,
-    prepareContinuable: async () => ({}),
+    continuable: true,
     start: async () => { throw new Error('the identity lifecycle fixture never runs a child') },
     ...overrides,
   }
@@ -66,7 +67,7 @@ function provider(name: string, overrides: Partial<SubagentProvider> = {}): Suba
 
 /** A provider that cannot back a Team member, because it cannot create continuable children. */
 const oneShotOnly = (name: string): SubagentProvider => {
-  const { prepareContinuable: _dropped, ...rest } = provider(name)
+  const { continuable: _dropped, ...rest } = provider(name)
   return rest
 }
 
@@ -91,6 +92,7 @@ async function harness(configured: { fresh: string; fork: string }): Promise<Har
   contexts.push(ctx)
   // rc.1's Subagents injects `sessionProjections`; without it the plugin stays
   // pending and `ctx.subagents` is undefined.
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(Subagents, { maxDepth: 2 })
   const transitions: Transition[] = []
@@ -126,7 +128,8 @@ describe('member execution aliases follow the provider registry', () => {
     const ctx = new Context()
     provideWorkingDirectoryFixture(ctx)
     contexts.push(ctx)
-    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(PersistedSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(Subagents, { maxDepth: 2 })
     const upstreamFresh = provider('spawn')
     const upstreamFork = provider('fork', { inheritsParentContext: false })

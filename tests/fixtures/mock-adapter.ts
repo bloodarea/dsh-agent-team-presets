@@ -1,6 +1,6 @@
 /** Local scripted adapter: tests never call a model provider. */
 import { LlmAdapter, ToolCallId } from '@deepseek-ai/dsh-llm'
-import type { GenerateOptions, LlmModelReasoningInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions, LlmModelReasoningInfo, LlmResolvedModelInfo, ModelModality, StreamChunk } from '@deepseek-ai/dsh-llm'
 
 export function textResponse(text: string): StreamChunk[] {
   return [
@@ -31,6 +31,12 @@ export class MockAdapter extends LlmAdapter {
      * what a test asserting that failure needs.
      */
     private readonly model: LlmModelReasoningInfo | undefined = undefined,
+    /**
+     * Input modalities this fake route declares. Omitting them means the route
+     * states nothing, which is "unknown" rather than "text only" — a caller that
+     * gates images on a declared capability must treat both the same way.
+     */
+    private readonly modalities: readonly ModelModality[] | undefined = undefined,
   ) { super() }
   override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
     return Promise.resolve({
@@ -38,6 +44,7 @@ export class MockAdapter extends LlmAdapter {
       id: model,
       name: model,
       ...this.model === undefined ? {} : { reasoning: this.model },
+      ...this.modalities === undefined ? {} : { inputModalities: [...this.modalities] },
     })
   }
   async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {

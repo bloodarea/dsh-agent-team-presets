@@ -48,10 +48,37 @@ export function consultationContent(input: {
   readonly question: string
   readonly focus?: string | undefined
   readonly kind: AdvisorKind
+  /**
+   * How the Session's images fared on this route.
+   *
+   * An image the request carries is announced so the advisor knows the blocks
+   * below the text are the material it was asked about. One the route could not
+   * take is announced too, because an advisor that answered as if it had seen a
+   * screenshot it never received would be worse than one that says it could not.
+   */
+  readonly images?: { readonly attached: number; readonly dropped: number } | undefined
 }): string {
   const body = input.transcript.trim() === '' ? EMPTY_TRANSCRIPT : input.transcript
   const focus = input.focus === undefined ? '' : `\n\nFocus: ${input.focus}`
-  return `${TRANSCRIPT_OPEN}\n${body}\n${TRANSCRIPT_CLOSE}\n\nThe agent's question: ${input.question}${focus}\n\nGive the agent your advice now.`
+  const images = imagesLine(input.images)
+  return `${TRANSCRIPT_OPEN}\n${body}\n${TRANSCRIPT_CLOSE}${images}\n\nThe agent's question: ${input.question}${focus}\n\nGive the agent your advice now.`
+}
+
+/**
+ * One line naming the images this request carries, and those it could not.
+ * @param images - the attached and dropped counts, when the Session had images.
+ * @returns the line, or the empty string when the Session had none.
+ */
+function imagesLine(images: { readonly attached: number; readonly dropped: number } | undefined): string {
+  if (images === undefined) return ''
+  const parts: string[] = []
+  if (images.attached > 0) {
+    parts.push(`${images.attached} image(s) the user attached follow this text as image blocks; reason about what they show.`)
+  }
+  if (images.dropped > 0) {
+    parts.push(`${images.dropped} further image(s) could not be sent because this advisor's model route does not accept image input; say so if that limits your answer.`)
+  }
+  return parts.length === 0 ? '' : `\n\n${parts.join(' ')}`
 }
 
 /**

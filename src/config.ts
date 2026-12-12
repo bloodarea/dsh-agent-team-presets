@@ -12,8 +12,8 @@ import z from '@deepseek-ai/schemastery'
 import { toolMode } from './presets.ts'
 import { ADVISOR_KIND_IDS } from './advisor/kinds.ts'
 import type {
-  AdvisorEntry, AdvisorKind, AdvisorMode, TeamCaptainPreset, TeamCategory, TeamCategoryAssignment,
-  TeamPreset, TeamSelectionRecord,
+  AdvisorEntry, AdvisorKind, AdvisorMode, LastTeamUseRecord, TeamCaptainPreset, TeamCategory,
+  TeamCategoryAssignment, TeamPreset, TeamSelectionRecord,
 } from './types.ts'
 
 /** Fields every Team slot stores, whether it is the captain or one member. */
@@ -139,6 +139,25 @@ const selectionSchema = z.object({
   roleId: z.string(),
 })
 
+/**
+ * The Team switch and selection the user last chose explicitly.
+ *
+ * Stored beside the preference it serves, exactly like `seededDefaults`: it is
+ * state the plugin writes, not a value a user edits, and a settings write may
+ * only carry volatile fields. An empty `teamId` is a remembered "no Team".
+ */
+const lastTeamUseSchema = z.object({
+  enabled: z.boolean().default(false),
+  teamId: z.string().default(''),
+  roleId: z.string().default(''),
+  /**
+   * Whether the advisor consultation gate was on for the Session this record
+   * remembers. Absent on a document written before the gate was remembered,
+   * which reads as "was off" — the same state that Session actually had.
+   */
+  advisory: z.boolean().default(false),
+})
+
 /** Captain members that named a route before the Session owned the model. */
 export const LEGACY_CAPTAIN_ROUTE_KEYS = ['provider', 'model', 'reasoningEffort'] as const
 
@@ -212,6 +231,22 @@ export interface Config {
   /** Whether Watchdog is active for Team preset sessions. */
   watchdogEnabled: Volatile<boolean>
   /**
+   * Whether a new Session starts on the last Team switch and selection.
+   *
+   * Off by default: a deployment that never opted in keeps the Host's own
+   * behaviour, where a new Session starts with Agent Teams off and no Team.
+   * Optional on the interface because a hand-written Config (a test double, an
+   * older embedding) predates the field and must still run.
+   */
+  reuseLastSelection?: Volatile<boolean>
+  /**
+   * The Team switch and selection the user last chose explicitly.
+   *
+   * Written by the plugin itself, never by the settings page. Optional for the
+   * same reason as {@link Config.reuseLastSelection}.
+   */
+  lastTeamUse?: Volatile<LastTeamUseRecord>
+  /**
    * Identities of the shipped default presets this deployment has been offered.
    *
    * A shipped preset is recorded here once, when the deployment first held it —
@@ -253,6 +288,8 @@ export const Config = z.object({
   advisors: advisorsSchema.volatile(),
   advisoryMode: z.union(ADVISOR_MODES).default('tool').volatile(),
   watchdogEnabled: z.boolean().default(true).volatile(),
+  reuseLastSelection: z.boolean().default(false).volatile(),
+  lastTeamUse: lastTeamUseSchema.default({}).volatile(),
   // Volatile because it is written beside `teams` in the one startup pass that
   // installs the shipped defaults: a settings write may only carry volatile
   // fields, and a second writer on the same document would race the first.

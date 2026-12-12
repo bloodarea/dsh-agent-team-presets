@@ -25,7 +25,7 @@ import type {
 import { downloadPresetText, presetFileName, readPresetFile } from './preset-file.ts'
 import { DEFAULTS_NOTICE_KEYS, DISCLOSURE_NOTICE_KEYS, EXECUTION_NOTICE_KEYS, FORM_ISSUE_KEYS, IMPORT_FAILURE_KEYS, selectionFailureText } from './locales.ts'
 import type { TeamPresetsLocaleKey } from './locales.ts'
-import type { TeamAgentPreset, TeamCaptainPreset } from '../types.ts'
+import type { TeamAgentPreset, TeamCaptainPreset, TeamPreset } from '../types.ts'
 import css from './TeamPresetsSection.module.css'
 
 const noSkillUpdates = () => () => {}
@@ -148,6 +148,36 @@ function externalUpdateText(notice: ExternalUpdateNotice, t: TeamPresetsSectionP
     }
   }
   return parts.join(' ')
+}
+
+/**
+ * Describe the combination the next brand-new Session will start on.
+ *
+ * Named roles are resolved against the stored Teams so the line reads as the
+ * names the user chose, and a Team or member deleted since then still shows its
+ * identity instead of vanishing: the next Session starts without it, and saying
+ * so is what tells the user to pick again.
+ * @param t - the page's locale reader.
+ * @param reuse - whether the reuse setting is on.
+ * @param last - the recorded combination, when one exists.
+ * @param teams - the stored Teams, for resolving names.
+ * @returns the sentence to show, or an empty string when there is nothing to say.
+ */
+function reuseSummaryText(
+  t: TeamPresetsSectionProps['t'],
+  reuse: boolean | undefined,
+  last: { readonly enabled: boolean; readonly teamId: string; readonly roleId: string } | undefined,
+  teams: readonly TeamPreset[],
+): string {
+  if (reuse !== true) return ''
+  if (last === undefined || !last.enabled) return t('reuseNextOff')
+  if (last.teamId === '') return t('reuseNext', { value: t('reuseNone') })
+  const team = teams.find(entry => entry.id === last.teamId)
+  const teamName = team === undefined ? last.teamId : team.name.trim() === '' ? team.id : team.name.trim()
+  const member = team?.members.find(entry => entry.id === last.roleId)
+  if (last.roleId === '' || member === undefined) return t('reuseNext', { value: teamName })
+  const memberName = member.name.trim() === '' ? (member.id ?? '') : member.name.trim()
+  return t('reuseNext', { value: `${teamName} · ${memberName}` })
 }
 
 /**
@@ -297,6 +327,18 @@ export function TeamPresetsSection(props: TeamPresetsSectionProps) {
   }
 
   if (tab === 'global') {
+    const reuseSwitchId = `${tabsId}-reuse-switch`
+    const reuseDescriptionId = `${tabsId}-reuse-description`
+    const reuseStatusId = `${tabsId}-reuse-status`
+    const reuseSaving = state.reuseLastWrite === 'saving'
+    const reuseSummary = reuseSummaryText(t, state.reuseLastSelection, state.lastTeamUse, state.teams)
+    const reuseStatus = state.formIssue !== undefined ? t(FORM_ISSUE_KEYS[state.formIssue])
+      : state.reuseLastSelection === undefined ? t('reuseUnavailable')
+      : !state.writable ? t('readOnly')
+      : reuseSaving ? t('saving')
+      : state.reuseLastWrite === 'saved' ? t('reuseSaved')
+      : state.reuseLastWrite === 'failed' ? t('reuseSaveFailed')
+      : ''
     const switchId = `${tabsId}-watchdog-switch`
     const descriptionId = `${tabsId}-watchdog-description`
     const { watchdogEnabled, watchdogWrite } = state
@@ -339,6 +381,35 @@ export function TeamPresetsSection(props: TeamPresetsSectionProps) {
             <div>
               <p id={descriptionId} className={css.intro}>{t('watchdogDescription')}</p>
               <div id={watchdogStatusId} role="status" className={watchdogWrite === 'failed' ? css.warn : css.intro}>{status}</div>
+            </div>
+          </div>
+          <div className={css.card}>
+            <div className={css.cardHead}>
+              {state.reuseLastSelection === undefined ? (
+                <span className={css.cardTitle}>{t('reuseLabel')}</span>
+              ) : (
+                <>
+                  <label htmlFor={reuseSwitchId} className={css.cardTitle}>{t('reuseLabel')}</label>
+                  <button
+                    id={reuseSwitchId}
+                    type="button"
+                    role="switch"
+                    aria-checked={state.reuseLastSelection}
+                    aria-describedby={`${reuseDescriptionId} ${reuseStatusId}`}
+                    aria-disabled={reuseSaving || undefined}
+                    disabled={disabled}
+                    className={css.watchdogSwitch}
+                    onClick={() => { if (!reuseSaving) void props.setReuseLastSelection(!state.reuseLastSelection) }}
+                  >
+                    <span className={css.watchdogSwitchThumb} />
+                  </button>
+                </>
+              )}
+            </div>
+            <div>
+              <p id={reuseDescriptionId} className={css.intro}>{t('reuseDescription')}</p>
+              {reuseSummary === '' ? null : <p className={css.intro}>{reuseSummary}</p>}
+              <div id={reuseStatusId} role="status" className={state.reuseLastWrite === 'failed' ? css.warn : css.intro}>{reuseStatus}</div>
             </div>
           </div>
         </div>

@@ -36,6 +36,18 @@ export declare function consultationContent(input: {
     readonly question: string;
     readonly focus?: string | undefined;
     readonly kind: AdvisorKind;
+    /**
+     * How the Session's images fared on this route.
+     *
+     * An image the request carries is announced so the advisor knows the blocks
+     * below the text are the material it was asked about. One the route could not
+     * take is announced too, because an advisor that answered as if it had seen a
+     * screenshot it never received would be worse than one that says it could not.
+     */
+    readonly images?: {
+        readonly attached: number;
+        readonly dropped: number;
+    } | undefined;
 }): string;
 /**
  * The transcript wrapper one capture is quoted inside.

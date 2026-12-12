@@ -60,6 +60,10 @@ const SPAWN_VALUE_SCHEMA = {
     // host roster reports a different value (it falls back to the Lead's
     // options), so the two are never presented as one fact.
     configuredRoute: MEMBER_ROUTE_SCHEMA,
+    // Present when the configured route was no longer usable in this deployment
+    // and the member therefore runs on the Session's own route. The summoner is
+    // told why, instead of a silent downgrade behind an unchanged configuredRoute.
+    routeFallback: { type: 'string' },
   },
 } as const
 
@@ -84,6 +88,16 @@ export interface TeamApplication {
   readonly route?: ConfiguredMemberRoute
   /** Disclosure of the tool presentation this Session effectively runs with, when it was overridden. */
   readonly presentationNote?: string
+  /**
+   * Disclosure of a model-route fallback this application performed.
+   *
+   * Present when the member's configured route is no longer usable in this
+   * deployment: the Session then keeps the model it already selected instead of
+   * losing every tool to a quarantine. The configured route is still recorded in
+   * {@link TeamApplication.route}, so the selection keeps matching this
+   * application and the fallback does not re-trigger on every idle edge.
+   */
+  readonly routeNote?: string
   /** Release every registration and restore the Session's own composition. */
   dispose(): void
 }
@@ -137,6 +151,15 @@ export interface TeamApplicationOptions {
    * visible beside this Team's briefing when the captain states no prompt.
    */
   readonly personaFallback?: string
+  /**
+   * Disclosure of a model-route fallback this application performed.
+   *
+   * A configured member route the deployment cannot resolve is not a reason to
+   * deny the Session its tools: the application installs the role normally and
+   * the Session keeps its own selected model. This note is what tells the
+   * operator why the running model differs from the preset.
+   */
+  readonly routeNote?: string
   /**
    * The native tool presentation a prepared caller established.
    *
@@ -472,10 +495,26 @@ function registerMemberTool(
           // Read the route now, not when the Team was applied: a route corrected
           // during this task applies to the next member it summons. It is then
           // verified against the live registry before any durable intent, so an
-          // unusable route cannot fail inside the member's first turn.
-          const route = memberRouteOptions(routedMember(member, stored()))
-          const unusableRoute = await routeRefusal(ctx, route)
-          if (unusableRoute !== undefined) throw new Error(unusableRoute)
+          // unusable route is resolved here rather than failing inside the
+          // member's first turn.
+          const configuredRoute = memberRouteOptions(routedMember(member, stored()))
+          // A route the preset names but this deployment can no longer resolve
+          // must not block the Team: a provider or model deleted from the host
+          // after the Team was saved would otherwise make every summon of this
+          // member fail. The member then runs on the Session's own route — the
+          // model the user selected — which is exactly what a slot with no
+          // configured route already does, and the summoner is told why.
+          let route = configuredRoute
+          let routeFallback: string | undefined
+          if (configuredRoute !== undefined) {
+            const unusableRoute = await routeRefusal(ctx, configuredRoute)
+            if (unusableRoute !== undefined) {
+              route = undefined
+              routeFallback = `This member runs on the Session's own model because ${unusableRoute}. Correct the `
+                + 'member\'s route in the Team preset to run it there again.'
+              ctx.logger.warn('agent-team-presets: %s', routeFallback)
+            }
+          }
           // Settings can change while the route check awaits, so the depth cap is
           // re-read at the last moment before the durable intent is written.
           const recheck = depthRefusal(ctx, caller)
@@ -529,6 +568,7 @@ function registerMemberTool(
               target: activation.name,
               status: 'active' as const,
               ...route === undefined ? {} : { configuredRoute: { ...route } },
+              ...routeFallback === undefined ? {} : { routeFallback },
             }
           } catch (error: unknown) {
             // A failed spawn may still have created a child, so the snapshot is
@@ -640,6 +680,7 @@ export function applyTeamToAgent(
     ...route === undefined ? {} : { route },
     fingerprint: definitionFingerprint(team),
     ...options.presentation?.disclosure === undefined ? {} : { presentationNote: options.presentation.disclosure },
+    ...options.routeNote === undefined ? {} : { routeNote: options.routeNote },
     dispose() {
       for (const dispose of disposers.splice(0).reverse()) void dispose()
     },

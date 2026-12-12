@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import { ReasoningEffortId, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import Subagents from '@deepseek-ai/dsh-subagent'
 import * as Spawn from '@deepseek-ai/dsh-subagent-spawn-in-process'
@@ -52,7 +52,7 @@ async function base(script?: ConstructorParameters<typeof MockAdapter>[0], optio
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx, { workingDirectory: options.workingDirectory ?? true })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   const adapter = new MockAdapter(script ?? Array.from({ length: 30 }, () => textResponse('done')))
   ctx.llm.registerAdapter(['mock'], adapter)
   return { ctx, adapter }
@@ -164,7 +164,7 @@ describe('strict capability execution', () => {
     })
     // Existing exact-Agent presentation is valid: rc.1 selects it by mounting
     // the executor plugin on the Agent's own scope (the removed `presentAs`).
-    await handle.agent.ctx.plugin(NativeToolExecutor)
+    await handle.agent.ctx.plugin(NativeToolRegistry)
     handle.agent.ctx.on('tools/pre-execute', async () => ({ kind: 'allow' }))
     const application = applyTeamToAgent(ctx, handle.agent, team([], { toolMode: 'custom', tools: [] }), { fresh: 'spawn', fork: 'fork' })
     expect((await call(ctx, handle.agent, 'spawn_teammate')).isError).toBe(true)

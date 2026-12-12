@@ -97,8 +97,8 @@ export type TeamSelectionRecord = {
  * set, the capture rules, and every runtime default behind it, and a
  * configuration document can only switch it on and pick its route. Exactly one
  * configuration instance exists per kind, so a user never creates, renames, or
- * removes an advisor. Phase one ships only the general text advisor; a later
- * kind is added in code and appears here automatically.
+ * removes an advisor. Phase one ships only the general advisor; a later kind is
+ * added in code and appears here automatically.
  */
 export type AdvisorKind = 'general-text'
 
@@ -130,6 +130,32 @@ export type AdvisorEntry = {
   enabled: boolean
 }
 
+/**
+ * The Team switch and selection the user last chose explicitly.
+ *
+ * This is the preference a brand-new Session starts from when the user turns on
+ * "reuse the last Team choice": the Agent Teams mode the Session was left in, and
+ * the Team — or individually addressed member — that was selected then. An empty
+ * `teamId` is a remembered "collaboration on, no Team", which is a real choice and
+ * must not be confused with "nothing was ever chosen".
+ */
+export type LastTeamUseRecord = {
+  /** Whether Agent Teams was left switched on. */
+  enabled: boolean
+  /** Selected Team identity, or an empty string for no Team. */
+  teamId: string
+  /** Individually addressed member identity, or an empty string for the captain. */
+  roleId: string
+  /**
+   * Whether the advisor consultation gate was left on for that Session.
+   *
+   * The gate is a per-Session list in the configuration, so it does not survive
+   * into the next Session on its own; remembering it here is what lets a new
+   * conversation start with the same answer the last one ended with.
+   */
+  advisory: boolean
+}
+
 /** The user-owned Team preset section this plugin projects to the browser. */
 export type TeamPresetsSection = {
   /** Every configured Team preset. */
@@ -149,6 +175,14 @@ export type TeamPresetsSection = {
   advisoryMode?: AdvisorMode
   /** Whether Watchdog is enabled. Older settings responses may omit this field. */
   watchdogEnabled?: boolean
+  /**
+   * Whether a new Session starts on the last Team switch and selection.
+   *
+   * Older settings responses may omit this field, which reads as off.
+   */
+  reuseLastSelection?: boolean
+  /** The combination the last explicit choice left behind, when one was recorded. */
+  lastTeamUse?: LastTeamUseRecord
 }
 
 /** One tool a Team member's allow-list may name. */

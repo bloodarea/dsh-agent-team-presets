@@ -81,7 +81,7 @@ try {
     await new Promise<void>(resolve => { setTimeout(resolve, 25) })
   }
 
-  const captainTools = ctx.tools.schemas(main).map(tool => tool.name).sort()
+  const captainTools = ctx.tools.getAll(main).map(tool => tool.name).sort()
   const captainSystem = (await ctx.systemPrompt.assemble(assembleContextFor(main))).sections
     .map(section => section.text)
     .join('\n\n')
@@ -148,7 +148,7 @@ try {
     presetAfter: { isError: presetAfter.isError, content: presetAfter.content },
     memberTools: members.map(member => ({
       id: member.id,
-      tools: ctx.tools.schemas(member).map(tool => tool.name).sort(),
+      tools: ctx.tools.getAll(member).map(tool => tool.name).sort(),
     })),
     requests: (await readFile('tool-permission-requests.jsonl', 'utf8')).trim().split('\n')
       .filter(line => line !== '').map(line => JSON.parse(line) as { sessionId?: string; tools: string[]; system: string }),

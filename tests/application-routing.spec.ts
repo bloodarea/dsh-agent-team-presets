@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { assembleContextFor } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from './fixtures/agent-loop-testkit.ts'
 import { ToolCallId, LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { SubagentActivation, SubagentActivationSpec } from '@deepseek-ai/dsh-subagent'
@@ -329,7 +329,7 @@ describe('application composition', () => {
   it('registers no persona or briefing for a Team that states nothing', async () => {
     const { ctx, agent, members } = await setup()
     const application = applyTeamToAgent(ctx, agent, team([], { name: '', description: '', systemPrompt: '   ' }), { fresh: 'spawn', fork: 'fork' }, undefined, members)
-    expect(ctx.tools.schemas(agent).map(tool => tool.name)).toEqual(['read', 'spawn_team_member'])
+    expect(ctx.tools.getAll(agent).map(tool => tool.name)).toEqual(['read', 'spawn_team_member'])
     application.dispose()
   })
 

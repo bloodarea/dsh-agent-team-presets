@@ -70,6 +70,12 @@ export interface AppliedTeam {
      * when applying the Team overrode the Agent preset's own declaration.
      */
     readonly presentationNote?: string;
+    /**
+     * Disclosure of a model-route fallback the application performed, when the
+     * preset's configured route was no longer usable in this deployment and the
+     * Session kept its own selected model instead.
+     */
+    readonly routeNote?: string;
 }
 /** Host facts one monitor reads, supplied by the plugin that owns them. */
 export interface TeamExecutionSources {

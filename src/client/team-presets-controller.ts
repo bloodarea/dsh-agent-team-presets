@@ -5,8 +5,11 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+// DSH 0.3 moved the model catalog onto the settings controller that serves it;
+// `api-remotes/client` no longer re-exports these shapes.
+import type { ModelCatalog, ModelProviderGroup } from '@deepseek-ai/dsh-api-settings-controller/types'
 import type {
-  ModelCatalog, ModelProviderGroup, SettingsNamespaceView, SettingsPathOpView,
+  SettingsNamespaceView, SettingsPathOpView,
 } from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -36,7 +39,7 @@ import type { TeamRosterValue } from '../types.ts'
 import { liveAssignments } from '../team-search.ts'
 import { advisorKindOf } from '../advisor/kinds.ts'
 import type {
-  AdvisorEntry, AdvisorMode,
+  AdvisorEntry, AdvisorMode, LastTeamUseRecord,
   TeamAgentPreset, TeamCaptainPreset, TeamCategory, TeamCategoryAssignment, TeamExecutionRow, TeamExecutionState,
   TeamPreset, TeamPresetsSection, TeamSkillAssetView, ToolChoice,
 } from '../types.ts'
@@ -90,6 +93,12 @@ export interface TeamPresetsState {
   readonly watchdogEnabled: boolean | undefined
   /** Result of the most recent attempt to change the Watchdog setting. */
   readonly watchdogWrite: 'idle' | 'saving' | 'saved' | 'failed'
+  /** Whether a new Session starts on the last Team switch and selection, when the namespace exposes it. */
+  readonly reuseLastSelection: boolean | undefined
+  /** Result of the most recent attempt to change the reuse setting. */
+  readonly reuseLastWrite: 'idle' | 'saving' | 'saved' | 'failed'
+  /** The combination the last explicit choice left behind, when one was recorded. */
+  readonly lastTeamUse: LastTeamUseRecord | undefined
   /**
    * Sessions whose Advisory team consultation is switched on.
    *
@@ -263,6 +272,18 @@ function advisorEntries(value: unknown): Record<string, AdvisorEntry> | undefine
     }
   }
   return entries
+}
+
+/**
+ * Read one stored last-Team-use record.
+ * @param value - the raw stored field.
+ * @returns the normalized combination, or undefined when nothing was recorded.
+ */
+function lastTeamUseOf(value: unknown): LastTeamUseRecord | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const row = value as Record<string, unknown>
+  const text = (field: unknown): string => typeof field === 'string' ? field : ''
+  return { enabled: row.enabled === true, teamId: text(row.teamId), roleId: text(row.roleId), advisory: row.advisory === true }
 }
 
 /**
@@ -536,6 +557,10 @@ function projectImport(
 interface StoredSection {
   /** Whether Watchdog is enabled in the stored settings. */
   readonly watchdogEnabled: boolean | undefined
+  /** Whether a new Session reuses the last Team switch and selection. */
+  readonly reuseLastSelection: boolean | undefined
+  /** The combination the last explicit choice left behind. */
+  readonly lastTeamUse: LastTeamUseRecord | undefined
   /** Sessions whose Advisory team consultation is switched on. */
   readonly advisorySessions: readonly string[]
   /** Global advisor availability. */
@@ -626,6 +651,8 @@ function sectionOf(value: unknown): StoredSection | undefined {
     advisors?: unknown
     advisoryMode?: unknown
     watchdogEnabled?: unknown
+    reuseLastSelection?: unknown
+    lastTeamUse?: unknown
     categories?: unknown
     teamCategories?: unknown
   }
@@ -649,6 +676,8 @@ function sectionOf(value: unknown): StoredSection | undefined {
     advisors: advisorEntries(section.advisors),
     advisoryMode: advisoryModeOf(section.advisoryMode),
     watchdogEnabled: typeof section.watchdogEnabled === 'boolean' ? section.watchdogEnabled : undefined,
+    reuseLastSelection: typeof section.reuseLastSelection === 'boolean' ? section.reuseLastSelection : undefined,
+    lastTeamUse: lastTeamUseOf(section.lastTeamUse),
     categories: categoryRows(section.categories),
     teamCategories: assignmentRows(section.teamCategories),
   }
@@ -847,6 +876,8 @@ export class TeamPresetsController {
   /** The last category write this client could not complete, until the next attempt. */
   private categoryFailure: CategoryWriteFailure | undefined
   private watchdogWrite: TeamPresetsState['watchdogWrite'] = 'idle'
+  /** Result of the most recent reuse-setting write, until the next attempt. */
+  private reuseLastWrite: TeamPresetsState['reuseLastWrite'] = 'idle'
   /** Result of the most recent Advisory gate write, until the next attempt. */
   private advisoryWrite: TeamPresetsState['advisoryWrite'] = 'idle'
   /** The Session whose Advisory gate write is crossing the wire, if any. */
@@ -916,6 +947,9 @@ export class TeamPresetsController {
       selections: stored?.selections ?? [],
       watchdogEnabled: stored?.watchdogEnabled,
       watchdogWrite: this.watchdogWrite,
+      reuseLastSelection: stored?.reuseLastSelection,
+      reuseLastWrite: this.reuseLastWrite,
+      lastTeamUse: stored?.lastTeamUse,
       advisorySessions: stored?.advisorySessions ?? [],
       advisoryWrite: this.advisoryWrite,
       advisoryPending: this.advisoryPending,
@@ -993,6 +1027,8 @@ export class TeamPresetsController {
       advisors: advisorEntries(accepted.advisors),
       advisoryMode: advisoryModeOf(accepted.advisoryMode),
       watchdogEnabled: accepted.watchdogEnabled,
+      reuseLastSelection: accepted.reuseLastSelection,
+      lastTeamUse: lastTeamUseOf(accepted.lastTeamUse),
       categories: [],
       teamCategories: [],
     }
@@ -1164,11 +1200,12 @@ export class TeamPresetsController {
       save: () => this.save(),
       discard: () => { this.discard() },
       setWatchdogEnabled: enabled => this.setWatchdogEnabled(enabled),
+      setReuseLastSelection: enabled => this.setReuseLastSelection(enabled),
       setAdvisoryEnabled: (sessionId, enabled) => this.setAdvisoryEnabled(sessionId, enabled),
       setAdvisorEntry: (kind, patch) => this.setAdvisorEntry(kind, patch),
       setAdvisoryMode: mode => this.setAdvisoryMode(mode),
-      selectTeam: (sessionId: string, teamId: string | undefined) => this.selectTeam(sessionId, teamId),
-      selectMember: (sessionId: string, teamId: string, roleId: string) => this.selectMember(sessionId, teamId, roleId),
+      selectTeam: (sessionId: string, teamId: string | undefined, teamMode?: boolean) => this.selectTeam(sessionId, teamId, teamMode),
+      selectMember: (sessionId: string, teamId: string, roleId: string, teamMode?: boolean) => this.selectMember(sessionId, teamId, roleId, teamMode),
       loadCatalogue: () => { this.loadCatalogue() },
       refreshCatalogue: () => { this.refreshCatalogue() },
     }
@@ -1295,7 +1332,9 @@ export class TeamPresetsController {
     this.catalogueLoading = true
     this.catalogue = 'loading'
     this.publish()
-    const read = this.readNamespace(() => this.ctx.remote.session.modelCatalog())
+    // DSH 0.3 moved the model catalog off the session namespace onto `models`,
+    // which serves every Session selector from one Host-generation read.
+    const read = this.readNamespace(() => this.ctx.remote.models.catalog())
     if (read === undefined) {
       this.catalogue = 'error'
       this.catalogueLoading = false
@@ -1777,6 +1816,26 @@ export class TeamPresetsController {
     this.publish()
   }
 
+  /** Save the global "reuse the last Team choice" setting through the same write queue. */
+  async setReuseLastSelection(enabled: boolean): Promise<void> {
+    const state = this.store.getSnapshot()
+    if (this.disposed || this.reuseLastWrite === 'saving' || state.status !== 'ready'
+      || !state.writable || state.formIssue !== undefined || state.reuseLastSelection === undefined) return
+    this.reuseLastWrite = 'saving'
+    this.publish()
+    let landed = false
+    try {
+      landed = await this.form.set('reuseLastSelection', enabled)
+    } catch {
+      // A lost response can follow a committed write. Re-read the Host so the
+      // switch still reflects the stored value after a transport failure.
+      await this.refreshStored()
+      landed = this.storedSection()?.reuseLastSelection === enabled
+    }
+    this.reuseLastWrite = landed ? 'saved' : 'failed'
+    this.publish()
+  }
+
   /**
    * Whether the advisor page may write at all.
    *
@@ -1985,10 +2044,11 @@ export class TeamPresetsController {
    * instead of being overwritten by the array this attempt first built.
    * @param sessionId - the Session whose Team changes.
    * @param teamId - the selected Team identity; undefined clears the selection.
+   * @param teamMode - Agent Teams mode the control observed, so the choice is remembered with it.
    * @returns once the write settled; the outcome is published on {@link store}.
    */
-  async selectTeam(sessionId: string, teamId: string | undefined): Promise<void> {
-    return this.applySelection(sessionId, teamId, undefined)
+  async selectTeam(sessionId: string, teamId: string | undefined, teamMode?: boolean): Promise<void> {
+    return this.applySelection(sessionId, teamId, undefined, teamMode)
   }
 
   /**
@@ -2004,10 +2064,11 @@ export class TeamPresetsController {
    * @param sessionId - the Session whose selection changes.
    * @param teamId - the Team the member belongs to.
    * @param roleId - the member's stable role identity.
+   * @param teamMode - Agent Teams mode the control observed, so the choice is remembered with it.
    * @returns once the write settled; the outcome is published on {@link store}.
    */
-  async selectMember(sessionId: string, teamId: string, roleId: string): Promise<void> {
-    return this.applySelection(sessionId, teamId, roleId)
+  async selectMember(sessionId: string, teamId: string, roleId: string, teamMode?: boolean): Promise<void> {
+    return this.applySelection(sessionId, teamId, roleId, teamMode)
   }
 
   /**
@@ -2024,6 +2085,7 @@ export class TeamPresetsController {
     sessionId: string,
     teamId: string | undefined,
     roleId: string | undefined,
+    teamMode: boolean | undefined,
   ): Promise<void> {
     // Acting again retires the report of the last attempt: the notice describes
     // the click the user just made, never one they already moved past.
@@ -2034,12 +2096,12 @@ export class TeamPresetsController {
       this.failSelection({ kind: 'unavailable', sessionId, teamId, detail: undefined })
       return
     }
-    const attempt = await this.writeSelection(sessionId, teamId, roleId, view.revision)
+    const attempt = await this.writeSelection(sessionId, teamId, roleId, view.revision, teamMode)
     if (attempt.kind === 'landed') return
     const recovered = this.namespaceView()
     const retried = recovered === undefined
       ? attempt
-      : await this.writeSelection(sessionId, teamId, roleId, recovered.revision)
+      : await this.writeSelection(sessionId, teamId, roleId, recovered.revision, teamMode)
     if (retried.kind === 'landed') return
     this.failSelection({ kind: retried.kind, sessionId, teamId, detail: retried.detail })
   }
@@ -2057,12 +2119,30 @@ export class TeamPresetsController {
     teamId: string | undefined,
     roleId: string | undefined,
     revision: number,
+    teamMode: boolean | undefined,
   ): Promise<{ kind: 'landed' } | { kind: 'refused' | 'failed'; detail: string | undefined }> {
     const stored = this.storedSection()
     /* v8 ignore next -- every caller resolves the section before it writes. */
     if (stored === undefined) return { kind: 'failed', detail: undefined }
     const next = withSelection(stored.selections, sessionId, teamId, roleId)
-    const ops = [{
+    // The remembered "last Team choice" rides on this same write, in the same
+    // transaction. The Host's own edge for a selection change is the Loader
+    // committing this document, and a plugin listener there runs INSIDE an HMR
+    // transaction where any nested settings write is refused ("HMR transactions
+    // cannot be nested", an AsyncLocalStorage that timers do not escape). This
+    // click is outside that transaction, so it is the one place that can record
+    // the preference together with the selection it describes.
+    const enabled = teamMode
+    const remembered = enabled === undefined ? [] : [{
+      op: 'set',
+      path: ['lastTeamUse'],
+      value: {
+        enabled,
+        teamId: teamId ?? '',
+        roleId: roleId === undefined || roleId.trim() === '' ? '' : roleId,
+      },
+    } satisfies SettingsPathOpView]
+    const ops = [...remembered, {
       op: 'set',
       path: ['selections'],
       // Every record goes back out, so a member selection of another Session is
@@ -2190,6 +2270,8 @@ export interface TeamPresetsInjected {
   discard: () => void
   /** Save the global Watchdog setting immediately. */
   setWatchdogEnabled: (enabled: boolean) => Promise<void>
+  /** Save the global "reuse the last Team choice" setting immediately. */
+  setReuseLastSelection: (enabled: boolean) => Promise<void>
   /** Switch one Session's Advisory team consultation on or off. */
   setAdvisoryEnabled: (sessionId: string, enabled: boolean) => Promise<void>
   /** Save global advisor availability. */
@@ -2197,9 +2279,9 @@ export interface TeamPresetsInjected {
   setAdvisorEntry: (kind: string, patch: Partial<AdvisorEntry>) => Promise<boolean>
   /** Select on-demand consultation or automatic review. */
   setAdvisoryMode: (mode: AdvisorMode) => Promise<void>
-  selectTeam: (sessionId: string, teamId: string | undefined) => Promise<void>
+  selectTeam: (sessionId: string, teamId: string | undefined, teamMode?: boolean) => Promise<void>
   /** Apply one Team and talk to one of its members individually. */
-  selectMember: (sessionId: string, teamId: string, roleId: string) => Promise<void>
+  selectMember: (sessionId: string, teamId: string, roleId: string, teamMode?: boolean) => Promise<void>
   loadCatalogue: () => void
   /** Re-read both catalogues from the Host, discarding anything already held. */
   refreshCatalogue: () => void

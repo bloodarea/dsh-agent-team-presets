@@ -322,14 +322,20 @@ export function ComposerTeamSelect(props: ComposerTeamSelectProps) {
     return t('composeUncategorized')
   }
 
+  // The mode this control is drawn under travels with the click: the Host's own
+  // edge for a selection change cannot record a preference (it runs inside the
+  // Loader's transaction), so the write that carries the selection carries the
+  // switch too. `undefined` means this build cannot observe the mode, and then
+  // nothing is remembered rather than a value guessed from a missing one.
+  const teamModeEnabled = teamMode?.enabled
   const choose = (teamId: string | undefined): void => {
     closePicker()
-    void props.selectTeam(String(sessionId), teamId)
+    void props.selectTeam(String(sessionId), teamId, teamModeEnabled)
   }
 
   const chooseMember = (teamId: string, memberId: string): void => {
     closePicker()
-    void props.selectMember(String(sessionId), teamId, memberId)
+    void props.selectMember(String(sessionId), teamId, memberId, teamModeEnabled)
   }
 
   /** Whether the panel row is the selection this Session currently talks to. */
