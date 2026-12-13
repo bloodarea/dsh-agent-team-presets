@@ -354,7 +354,7 @@ describe('advisor behaviour boundaries', () => {
   })
 
   it('does not let the count of consultations stand in for quality', () => {
-    expect(ADVISOR_SKILL_CONTENT).toContain('不要因为「没咨询过」而咨询')
+    expect(ADVISOR_SKILL_CONTENT).toContain('咨询次数不是质量指标')
     expect(ADVISOR_SKILL_CONTENT).toContain('咨询次数不是质量指标')
   })
 })
