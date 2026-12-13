@@ -7,7 +7,7 @@
 <p align="center"><a href="README.md">English</a></p>
 
 <p align="center">
-  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-2563eb?style=flat-square" alt="DeepSeek Harness 0.2.2-rc.5"></a>
+  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--rc.1-2563eb?style=flat-square" alt="DeepSeek Harness 0.3.0-rc.1"></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-source-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"></a>
   <a href="https://www.npmjs.com/package/dsh-agent-team-presets"><img src="https://img.shields.io/npm/v/dsh-agent-team-presets?style=flat-square&label=npm" alt="npm 版本"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/bloodarea/dsh-agent-team-presets?style=flat-square" alt="许可证：MIT"></a>
@@ -64,12 +64,12 @@ DeepSeek Harness 本身已提供多智能体协作的 Agent Teams；在本插件
 
 ### 环境要求
 
-- **DeepSeek Harness `>=0.2.2-rc.5 <0.3.0`。** 本次实测版本为 **`0.2.2-rc.5`**；0.2.2-rc.4 及更旧版本会被拒绝。插件管理器按 [package.json](<package.json>) 的 `engines.dsh` 判定兼容性。
+- **DeepSeek Harness `>=0.2.2-rc.5 <0.4.0`。** 本次实测版本为 **`0.3.0-rc.1`**；0.2.2-rc.4 及更旧版本会被拒绝。插件管理器按 [package.json](<package.json>) 的 `engines.dsh` 判定兼容性。
 - **具备 Settings 与所需客户端服务的 Web 或 Desktop profile**：Web GUI 通常为 `web`，Desktop 通常为 `desktop`。
 - **成员执行所需的持久存储与支持恢复执行的子智能体后端**；默认后端名为 `spawn` 和 `fork`。
 - 自定义工具白名单有自己的执行模型，见[工具权限与安全](docs/reference/tools-and-permissions.zh.md)。
 
-插件版本（`0.3.7`）和 Harness 版本（如 `0.2.2-rc.5`）是不同的版本线。
+插件版本（`0.4.0`）和 Harness 版本（如 `0.3.0-rc.1`）是不同的版本线。
 
 ### 安装
 

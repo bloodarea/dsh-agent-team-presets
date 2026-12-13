@@ -7,7 +7,7 @@
 <p align="center"><a href="README.zh.md">中文</a></p>
 
 <p align="center">
-  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2--rc.5-2563eb?style=flat-square" alt="DeepSeek Harness 0.2.2-rc.5"></a>
+  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--rc.1-2563eb?style=flat-square" alt="DeepSeek Harness 0.3.0-rc.1"></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-source-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"></a>
   <a href="https://www.npmjs.com/package/dsh-agent-team-presets"><img src="https://img.shields.io/npm/v/dsh-agent-team-presets?style=flat-square&label=npm" alt="npm version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/bloodarea/dsh-agent-team-presets?style=flat-square" alt="License: MIT"></a>
@@ -64,12 +64,12 @@ DeepSeek Harness already ships Agent Teams with multi-agent collaboration. In th
 
 ### Requirements
 
-- **DeepSeek Harness `>=0.2.2-rc.5 <0.3.0`.** Verified against **`0.2.2-rc.5`**; 0.2.2-rc.4 and older are refused. The plugin manager enforces `engines.dsh` from [package.json](<package.json>).
+- **DeepSeek Harness `>=0.2.2-rc.5 <0.4.0`.** Verified against **`0.3.0-rc.1`**; 0.2.2-rc.4 and older are refused. The plugin manager enforces `engines.dsh` from [package.json](<package.json>).
 - **A Web or Desktop profile with Settings and the required client services** — typically `web` for the Web GUI or `desktop` for Desktop.
 - **Durable storage and a continuable subagent backend** for member execution; the default backend names are `spawn` and `fork`.
 - Custom tool allow-lists have their own execution model; see [Tools and permissions](docs/reference/tools-and-permissions.md).
 
-The plugin version (`0.3.7`) and the Harness version (`0.2.2-rc.5`, for example) are separate version lines.
+The plugin version (`0.4.0`) and the Harness version (`0.3.0-rc.1`, for example) are separate version lines.
 
 ### Install
 
