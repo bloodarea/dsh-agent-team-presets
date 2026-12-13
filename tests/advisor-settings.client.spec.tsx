@@ -127,6 +127,19 @@ describe('fixed-kind controller settings', () => {
     legacy.controller.dispose()
   })
 
+  it('reads the retired member-array advisors field as supported, not as an unreadable document', () => {
+    // A profile written by the member-list release stores `advisors: []`. The
+    // Host schema transforms that to an empty record, so the page must agree:
+    // treating it as unreadable disabled every control and refused each write
+    // with "could not confirm the change", while the document was perfectly
+    // writable.
+    const legacy = controllerFor({ value: { teams: [], selections: [], advisors: [] } })
+    expect(legacy.controller.store.getSnapshot()).toMatchObject({
+      advisors: {}, advisorsSupported: true, advisoryMode: 'tool',
+    })
+    legacy.controller.dispose()
+  })
+
   it('writes either mode through the shared form', async () => {
     const { controller, formWrites, calls } = controllerFor()
     try {
@@ -148,10 +161,31 @@ describe('fixed-kind controller settings', () => {
       expect(await controller.setAdvisorEntry(kind, { enabled: false })).toBe(true)
       expect(calls).toHaveLength(1)
       expect(calls[0]?.revision).toBe(4)
-      expect(calls[0]?.ops).toEqual([{ op: 'set', path: ['advisors', kind], value: entry({ enabled: false }) }])
+      // The whole field is replaced, not a `['advisors', kind]` sub-path: a
+      // legacy array document rejects the sub-path as an out-of-range index.
+      expect(calls[0]?.ops).toEqual([{
+        op: 'set',
+        path: ['advisors'],
+        value: { [kind]: entry({ enabled: false }), future: other },
+      }])
       expect(controller.store.getSnapshot()).toMatchObject({
         advisors: { [kind]: entry({ enabled: false }), future: other }, advisorWrite: 'saved', advisorPending: undefined,
       })
+    } finally { controller.dispose() }
+  })
+
+  it('writes the whole advisors field so a legacy array document accepts the change', async () => {
+    // The Host validates a sub-path against the value it currently holds. With
+    // `advisors: []` stored, `['advisors', 'general-text']` is an array index
+    // and is refused with `Config array index "general-text" is out of range`,
+    // which the page surfaced as "could not confirm the change". Replacing the
+    // field also performs the migration the read path already assumed.
+    const { controller, calls } = controllerFor({ value: section({ advisors: [] as never }) })
+    try {
+      expect(await controller.setAdvisorEntry(FIRST_KIND, { provider: 'deepseek', enabled: true })).toBe(true)
+      expect(calls[0]?.ops).toHaveLength(1)
+      expect(calls[0]?.ops[0]).toMatchObject({ op: 'set', path: ['advisors'] })
+      expect(controller.store.getSnapshot().advisors[FIRST_KIND]).toMatchObject({ provider: 'deepseek', enabled: true })
     } finally { controller.dispose() }
   })
 
@@ -366,26 +400,28 @@ describe('the fixed-kind Advisor settings page', () => {
     } finally { unmount() }
   })
 
-  it.each(ADVISOR_KINDS.map(spec => [spec.kind]))('disables all routes for disabled kind %s without losing stored values', (kind) => {
+  it.each(ADVISOR_KINDS.map(spec => [spec.kind]))('keeps a disabled kind\'s routes editable without losing stored values', (kind) => {
+    // The switch says whether consultation runs; the route is configuration and
+    // must stay editable either way. Coupling them forced "turn it on first",
+    // and left no way to configure a route before enabling.
     const props = viewProps({ advisors: { [kind]: entry({ enabled: false }) } })
     const { host, render, unmount } = mount(props)
     try {
-      expect(pickers(host, kind).map(button => button.disabled)).toEqual([true, true, true])
+      expect(pickers(host, kind).map(button => button.disabled)).toEqual([false, false, false])
       expect(pickers(host, kind).map(button => button.textContent)).toEqual([
         expect.stringContaining('DeepSeek'), expect.stringContaining('DeepSeek Chat'), expect.stringContaining('High'),
       ])
-      act(() => { pickers(host, kind).forEach(button => { button.click() }) })
-      expect(document.querySelector('[role="menuitem"]')).toBeNull()
-      expect(props.onEntry).not.toHaveBeenCalled()
+      act(() => { pickers(host, kind)[0]!.click() })
+      expect(document.querySelector('[role="menuitem"]')).not.toBeNull()
       render({ ...props, advisors: { [kind]: entry() } })
       expect(pickers(host, kind).map(button => button.disabled)).toEqual([false, false, false])
     } finally { unmount() }
   })
 
-  it('leaves every kind switch operable with all kinds off, locking only their routes', () => {
+  it('leaves every kind switch and route operable with all kinds off', () => {
     // No deployment-wide switch can lock the page: with every kind disabled the
-    // kind switches are still the way back on, and only that kind's routes are
-    // locked. The stored routes stay readable meanwhile.
+    // kind switches are still the way back on, and the routes stay editable so a
+    // route can be chosen before consultation is switched on.
     const advisors = Object.fromEntries(ADVISOR_KINDS.map(spec => [spec.kind, entry({ enabled: false })]))
     const props = viewProps({ advisors })
     const { host, unmount } = mount(props)
@@ -397,11 +433,10 @@ describe('the fixed-kind Advisor settings page', () => {
       act(() => { switches[0]!.click() })
       expect(props.onEntry).toHaveBeenCalledExactlyOnceWith(ADVISOR_KINDS[0]!.kind, { enabled: true })
       for (const spec of ADVISOR_KINDS) {
-        expect(pickers(host, spec.kind).map(button => button.disabled)).toEqual([true, true, true])
+        // Routes stay editable with every kind switched off.
+        expect(pickers(host, spec.kind).map(button => button.disabled)).toEqual([false, false, false])
         expect(pickers(host, spec.kind)[1]!.textContent).toContain('DeepSeek Chat')
-        act(() => { pickers(host, spec.kind).forEach(button => { button.click() }) })
       }
-      expect(document.querySelector('[role="menuitem"]')).toBeNull()
       // The mode card is a separate decision and is never gated on the kinds.
       const radios = [...host.querySelectorAll<HTMLInputElement>('[role="radiogroup"] input')]
       expect(radios.every(radio => !radio.disabled)).toBe(true)

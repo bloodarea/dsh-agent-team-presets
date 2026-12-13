@@ -28,6 +28,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
  * set. A context that reads it without that declaration throws
  * `cannot get property "remote.settings" without inject`, which is exactly the
  * failure mode this plugin's own scope must never reproduce.
+ *
+ * `remote.models` is the same rule for the advisor page: it reads the provider
+ * catalogue through `ctx.remote.models.catalog()`, and without this entry the
+ * read is dispatched with no arguments and the Host answers
+ * `Remote payload must contain exactly one plain-object args field`. That
+ * surfaced as "the provider catalogue cannot be read at all", which hid every
+ * provider and model picker behind an unavailable state.
  */
 export declare const inject: string[];
 /**

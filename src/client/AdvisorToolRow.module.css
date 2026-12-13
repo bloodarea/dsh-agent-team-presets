@@ -131,6 +131,10 @@
 
 .adviceHeader {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 8px 12px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-2);
@@ -140,6 +144,52 @@
   color: var(--dsw-alias-label-caption);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+.adviceHeaderTitle {
+  flex: none;
+}
+
+/*
+ * The route badge names the model behind this advice. It stays in the header's
+ * uppercase caption register but drops the letterspacing, because a model id is
+ * an identifier, not a label: widening it makes `gpt-6.2-sol` harder to read.
+ */
+.routeBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+
+.routeProvider,
+.routeModel,
+.routeEffort {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.routeProvider {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.routeModel {
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.routeEffort {
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
 }
 
 .adviceBody {

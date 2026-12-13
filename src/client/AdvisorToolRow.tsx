@@ -44,7 +44,12 @@ import type { TeamPresetsLocaleKey } from './locales.ts'
 /** The advisor's own answer, when the call carried one. */
 interface ConsultValue {
   readonly status: string
-  readonly advisor?: { readonly name?: string | undefined; readonly model?: string | undefined }
+  readonly advisor?: {
+    readonly name?: string | undefined
+    readonly model?: string | undefined
+    readonly provider?: string | undefined
+    readonly thinkingEffort?: string | undefined
+  }
   readonly advice?: string
   readonly note?: string
   readonly usage?: { readonly inputTokens?: number; readonly outputTokens?: number }
@@ -120,6 +125,34 @@ function resultText(block: StartedToolCallViewProps['block']): string | null {
  * @param block - the settled call slice.
  * @returns the recovered value, or undefined when the text is not this tool's.
  */
+/**
+ * Read the `advisor:` fact back into its parts.
+ *
+ * The fact is `<name> (<provider>/<model>)` and, since the effort became worth
+ * showing, `<name> (<provider>/<model> · <effort>)`. The effort is separated by
+ * a middle dot rather than a slash because a model id may contain slashes.
+ * @param name - the advisor's display name, already trimmed.
+ * @param route - the text inside the parentheses.
+ * @returns the identity fields the header needs.
+ */
+function parseAdvisorFact(name: string | undefined, route: string): {
+  name?: string
+  provider?: string
+  model?: string
+  thinkingEffort?: string
+} {
+  const [routePart, effortPart] = route.split('·')
+  const effort = effortPart?.trim() ?? ''
+  const segments = (routePart ?? '').split('/').map(segment => segment.trim()).filter(segment => segment !== '')
+  const [provider, ...rest] = segments
+  return {
+    ...name === undefined || name === '' ? {} : { name },
+    ...provider === undefined ? {} : { provider },
+    ...rest.length === 0 ? {} : { model: rest.join('/') },
+    ...effort === '' ? {} : { thinkingEffort: effort },
+  }
+}
+
 function valueOf(block: StartedToolCallViewProps['block']): ConsultValue | undefined {
   const text = resultText(block)
   if (text === null) return undefined
@@ -133,7 +166,7 @@ function valueOf(block: StartedToolCallViewProps['block']): ConsultValue | undef
   return {
     status,
     advice: text.slice(0, marker),
-    ...advisor === null ? {} : { advisor: { name: advisor[1]?.trim(), model: advisor[2] } },
+    ...advisor === null ? {} : { advisor: parseAdvisorFact(advisor[1]?.trim(), advisor[2] ?? '') },
     ...usage === null ? {} : {
       usage: { inputTokens: Number(usage[1]), outputTokens: Number(usage[2]) },
     },
@@ -144,6 +177,45 @@ function valueOf(block: StartedToolCallViewProps['block']): ConsultValue | undef
 function hasAdvice(value: ConsultValue | undefined): boolean {
   return value !== undefined && value.advice !== undefined && value.advice.trim() !== ''
     && value.status !== 'disabled' && value.status !== 'unavailable' && value.status !== 'rejected'
+}
+
+/** One advisor route, as the advice header shows it. */
+export interface AdvisorRoute {
+  readonly provider: string
+  readonly model: string
+  readonly effort?: string
+}
+
+/**
+ * Read the advisor's route from the consultation identity.
+ *
+ * The structured fields are authoritative: the Host reports provider, model,
+ * and effort separately, and a model id may itself contain slashes
+ * (`codex/gpt-6.2-sol`), so splitting a joined string would have to guess where
+ * the model ends. The joined `provider/model` form is still read as a fallback
+ * for a record written before the effort was reported separately.
+ * @param advisor - the identity from the consultation value.
+ * @returns the route to display; absent when nothing identifies a model.
+ */
+export function routeParts(advisor: {
+  readonly provider?: string | undefined
+  readonly model?: string | undefined
+  readonly thinkingEffort?: string | undefined
+} | undefined): AdvisorRoute | undefined {
+  if (advisor === undefined) return undefined
+  const provider = advisor.provider?.trim() ?? ''
+  const model = advisor.model?.trim() ?? ''
+  if (provider !== '' && model !== '') {
+    const effort = advisor.thinkingEffort?.trim() ?? ''
+    return { provider, model, ...effort === '' ? {} : { effort } }
+  }
+  // Legacy fallback: one joined `provider/model` string, no separate effort.
+  const joined = model !== '' ? model : provider
+  const segments = joined.split('/').map(segment => segment.trim()).filter(segment => segment !== '')
+  if (segments.length < 2) return undefined
+  const [head, ...rest] = segments
+  if (head === undefined) return undefined
+  return { provider: head, model: rest.join('/') }
 }
 
 /** The lifecycle of one settled call, from the durable slice and the recovered value. */
@@ -267,6 +339,10 @@ function SettledRow({ block, inspect, t }: Exclude<AdvisorToolRowProps, { phase:
   const running = state === 'running'
   const elapsed = useElapsedSeconds()
   const advisorName = value?.advisor?.name ?? requestedAdvisor(block) ?? t('advisorRow.advisorFallback')
+  // The route is a property of the answer, so it belongs on the advice header
+  // rather than in the collapsed summary: it explains which model produced the
+  // advice the reader is looking at.
+  const route = routeParts(value?.advisor)
   const outcome = outcomeLabel(value, t)
   // While the call is in flight the summary is the wait itself: `start` means
   // the arguments are known and the advisor is working, which can take minutes
@@ -310,7 +386,18 @@ function SettledRow({ block, inspect, t }: Exclude<AdvisorToolRowProps, { phase:
       {open ? (
         <div className={css.bodyWrap}>
           <section className={css.adviceCard} aria-label={t('advisorRow.advice')}>
-            <div className={css.adviceHeader}>{t('advisorRow.advice')}</div>
+            <div className={css.adviceHeader}>
+              <span className={css.adviceHeaderTitle}>{t('advisorRow.advice')}</span>
+              {route !== undefined ? (
+                <span className={css.routeBadge} title={value?.advisor?.model}>
+                  <span className={css.routeProvider}>{route.provider}</span>
+                  <span className={css.routeModel}>{route.model}</span>
+                  {route.effort === undefined ? null : (
+                    <span className={css.routeEffort}>{route.effort}</span>
+                  )}
+                </span>
+              ) : null}
+            </div>
             <div className={css.adviceBody}>
               <MarkdownText text={body ?? ''} labels={markdownLabels(t)} />
             </div>

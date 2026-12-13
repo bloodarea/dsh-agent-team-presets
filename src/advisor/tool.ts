@@ -57,6 +57,8 @@ const ADVISOR_IDENTITY_SCHEMA = {
     name: { type: 'string', required: true },
     provider: { type: 'string', required: true },
     model: { type: 'string', required: true },
+    /** Thinking effort the consultation ran at; absent when the route sets none. */
+    thinkingEffort: { type: 'string' },
   },
 } as const
 
@@ -261,7 +263,12 @@ export function renderConsultation(value: InferValue<typeof CONSULT_VALUE_SCHEMA
   }
   const facts = [
     `status: ${value.status}`,
-    value.advisor === undefined ? undefined : `advisor: ${value.advisor.name} (${value.advisor.provider}/${value.advisor.model})`,
+    // The route is spelled `provider/model` and the effort is appended as its own
+    // `· high` segment, so the reader can tell which thinking budget produced
+    // the advice without the effort being mistaken for part of the model id.
+    value.advisor === undefined ? undefined : `advisor: ${value.advisor.name} (${value.advisor.provider}/${value.advisor.model}${
+      value.advisor.thinkingEffort === undefined ? '' : ` · ${value.advisor.thinkingEffort}`
+    })`,
     value.usage === undefined ? undefined : `tokens: ${value.usage.inputTokens} in / ${value.usage.outputTokens} out`,
     `duration: ${Math.round(value.durationMs / 100) / 10}s`,
   ].filter((fact): fact is string => fact !== undefined)
@@ -295,7 +302,14 @@ function payload(
 
 /** The display identity of one advisor, as the tool reports it. */
 function identityOf({ spec, entry }: ResolvedAdvisor): InferValue<typeof ADVISOR_IDENTITY_SCHEMA> {
-  return { id: spec.kind, name: spec.label, provider: entry.provider, model: entry.model }
+  const effort = entry.thinkingEffort.trim()
+  return {
+    id: spec.kind,
+    name: spec.label,
+    provider: entry.provider,
+    model: entry.model,
+    ...effort === '' ? {} : { thinkingEffort: effort },
+  }
 }
 
 /**

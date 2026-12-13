@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { durationText, secondsSince } from '../src/client/AdvisorToolRow.tsx'
+import { durationText, routeParts, secondsSince } from '../src/client/AdvisorToolRow.tsx'
 import { zh } from '../src/client/locales.ts'
 
 /** Translate through the real Chinese dictionary, so a missing key fails here. */
@@ -38,5 +38,29 @@ describe('advisor row wait text', () => {
 
   it('rounds to the nearest second rather than truncating', () => {
     expect(secondsSince(0, 2_600)).toBe(3)
+  })
+})
+
+describe('advisor route badge', () => {
+  it('reads the structured route the Host reports', () => {
+    // A model id may contain slashes (`codex/gpt-6.2-sol`), so the parts must
+    // come from the separate fields rather than from splitting a joined string.
+    expect(routeParts({ provider: 'magpie', model: 'codex/gpt-6.2-sol', thinkingEffort: 'high' }))
+      .toEqual({ provider: 'magpie', model: 'codex/gpt-6.2-sol', effort: 'high' })
+  })
+
+  it('omits the effort when the route sets none', () => {
+    expect(routeParts({ provider: 'magpie', model: 'deepseek-chat', thinkingEffort: '' }))
+      .toEqual({ provider: 'magpie', model: 'deepseek-chat' })
+  })
+
+  it('falls back to a joined route for a record written before the effort existed', () => {
+    expect(routeParts({ model: 'magpie/deepseek-chat' })).toEqual({ provider: 'magpie', model: 'deepseek-chat' })
+  })
+
+  it('refuses a route it cannot split rather than inventing a provider', () => {
+    expect(routeParts(undefined)).toBeUndefined()
+    expect(routeParts({})).toBeUndefined()
+    expect(routeParts({ model: 'gpt-6.2-sol' })).toBeUndefined()
   })
 })

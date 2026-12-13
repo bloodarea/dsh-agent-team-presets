@@ -2448,7 +2448,9 @@ describe('record-based advisor settings', () => {
     const controller = new TeamPresetsController(scriptedContext(lane.form, { document }))
     const patch = { provider: 'other', model: 'model-b', thinkingEffort: 'low' }
     expect(await controller.inject().setAdvisorEntry('general-text', patch)).toBe(true)
-    expect(document.calls).toEqual([{ revision: 4, ops: [{ op: 'set', path: ['advisors', 'general-text'], value: { ...entry, ...patch } }] }])
+    // The whole field is replaced: a legacy array document rejects a
+    // `['advisors', kind]` sub-path as an out-of-range array index.
+    expect(document.calls).toEqual([{ revision: 4, ops: [{ op: 'set', path: ['advisors'], value: { 'general-text': { ...entry, ...patch } } }] }])
     expect(controller.store.getSnapshot().advisors['general-text']).toEqual({ ...entry, ...patch })
     expect(await controller.setAdvisorEntry('general-text', { enabled: false })).toBe(true)
     expect(controller.store.getSnapshot().advisors['general-text']).toEqual({ ...entry, ...patch, enabled: false })
@@ -2475,7 +2477,10 @@ describe('record-based advisor settings', () => {
     const controller = new TeamPresetsController(scriptedContext(lane.form, { document }))
     expect(await controller.setAdvisorEntry('general-text', { enabled: false })).toBe(true)
     expect(document.calls.map(call => call.revision)).toEqual([4, 5])
-    expect(document.calls[1]?.ops).toEqual([{ op: 'set', path: ['advisors', 'general-text'], value: { ...entry, model: 'concurrent', enabled: false } }])
+    expect(document.calls[1]?.ops).toEqual([{ op: 'set', path: ['advisors'], value: {
+      'general-text': { ...entry, model: 'concurrent', enabled: false },
+      future: { ...entry, enabled: false },
+    } }])
     expect(controller.store.getSnapshot().advisors).toEqual({ 'general-text': { ...entry, model: 'concurrent', enabled: false }, future: { ...entry, enabled: false } })
     controller.dispose()
   })
@@ -2502,13 +2507,29 @@ describe('record-based advisor settings', () => {
     controller.dispose()
   })
 
-  it.each([undefined, []])('does not offer record writes to an absent or retired array contract: %j', async (advisors) => {
-    const lane = scriptedForm({ value: { teams: [], selections: [], advisors } as TeamPresetsSection })
+  it('does not offer record writes to an absent advisors field', async () => {
+    const lane = scriptedForm({ value: { teams: [], selections: [] } as TeamPresetsSection })
     const document = scriptedDocument()
     const controller = new TeamPresetsController(scriptedContext(lane.form, { document }))
     expect(controller.store.getSnapshot().advisorsSupported).toBe(false)
     expect(await controller.setAdvisorEntry('general-text', { enabled: true })).toBe(false)
     expect(document.calls).toHaveLength(0)
+    controller.dispose()
+  })
+
+  it('migrates the retired advisors array on write instead of refusing every route', async () => {
+    // A member-list document stores `advisors: []`. Refusing it left the page
+    // permanently unable to save any route ("could not confirm the change"),
+    // while the Host schema had already decided to read it as empty.
+    const lane = scriptedForm({ value: { teams: [], selections: [], advisors: [] } as unknown as TeamPresetsSection })
+    const document = scriptedDocument()
+    const controller = new TeamPresetsController(scriptedContext(lane.form, { document }))
+    expect(controller.store.getSnapshot().advisorsSupported).toBe(true)
+    expect(await controller.setAdvisorEntry('general-text', { enabled: true })).toBe(true)
+    expect(document.calls).toHaveLength(1)
+    expect(document.calls[0]?.ops).toEqual([{ op: 'set', path: ['advisors'], value: {
+      'general-text': { provider: '', model: '', thinkingEffort: '', enabled: true },
+    } }])
     controller.dispose()
   })
 

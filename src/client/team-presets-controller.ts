@@ -258,9 +258,22 @@ export const ADVISORY_SETTING_FIELDS: readonly AdvisorySettingField[] = ['adviso
 /** Modes this release offers, in display order. */
 export const ADVISOR_MODES: readonly AdvisorMode[] = ['tool', 'proactive']
 
-/** Narrow a record without accepting the retired member-array shape. */
+/**
+ * Narrow the stored advisor record, reading the retired member-array shape as
+ * "no advisor configured".
+ *
+ * The Host schema already does this: an array is accepted and transformed to an
+ * empty record, because an empty list carries no route to keep and refusing it
+ * would fail the whole activation over a document that says nothing. The client
+ * must read it the same way — it rejected the array outright, so a document
+ * holding the legacy `advisors: []` reported advisors as unsupported, and every
+ * write on the page was then refused with "could not confirm the change".
+ * @param value - the raw stored field.
+ * @returns the advisor entries, or undefined when the field cannot be read at all.
+ */
 function advisorEntries(value: unknown): Record<string, AdvisorEntry> | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  if (Array.isArray(value)) return {}
+  if (typeof value !== 'object' || value === null) return undefined
   const entries: Record<string, AdvisorEntry> = {}
   for (const [kind, raw] of Object.entries(value)) {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue
@@ -1869,13 +1882,29 @@ export class TeamPresetsController {
       if (view === undefined || entries === undefined || !this.documentWritable()) return false
       const current = entries[kind] ?? { provider: '', model: '', thinkingEffort: '', enabled: false }
       const next: AdvisorEntry = { ...current, ...patch }
-      // Replace the entry as a whole; never use partial nested field patches.
-      const value: JsonValue = {
+      // Write the whole field, not a `['advisors', kind]` sub-path.
+      //
+      // A document written by the member-list release stores `advisors` as an
+      // ARRAY. The Host validates a sub-path against the value it currently
+      // holds, so `['advisors', 'general-text']` is read as an array index and
+      // rejected with `Config array index "general-text" is out of range` — the
+      // page reported "could not confirm the change" and no route could ever be
+      // saved. Replacing the field converts the legacy array into the keyed
+      // record in the same write, which is what the schema's read migration
+      // already assumed had happened.
+      const record: Record<string, JsonValue> = {}
+      for (const [otherKind, other] of Object.entries(entries)) {
+        record[otherKind] = {
+          provider: other.provider, model: other.model,
+          thinkingEffort: other.thinkingEffort, enabled: other.enabled,
+        }
+      }
+      record[kind] = {
         provider: next.provider, model: next.model, thinkingEffort: next.thinkingEffort, enabled: next.enabled,
       }
       try {
         const response = await this.ctx.remote.settings.mutate(
-          TEAM_PRESETS_NS, [{ op: 'set', path: ['advisors', kind], value }], view.revision,
+          TEAM_PRESETS_NS, [{ op: 'set', path: ['advisors'], value: record }], view.revision,
         )
         if (response.ok) {
           if (!this.disposed) this.mirror.acceptView(response.value)

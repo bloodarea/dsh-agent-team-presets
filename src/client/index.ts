@@ -19,7 +19,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { AdvisorToolRow, ADVISOR_TOOLVIEW_KEY, ADVISOR_TOOLVIEW_LOCALE } from './AdvisorToolRow.tsx'
 import { ComposerTeamSelect } from './ComposerTeamSelect.tsx'
-import { AdvisoryModeToggle } from './AdvisoryModeToggle.tsx'
+import { AdvisoryModePane, AdvisoryModeToggle, ADVISORY_PANE_KEY } from './AdvisoryModeToggle.tsx'
 import type { AdvisoryModeToggleInjected } from './AdvisoryModeToggle.tsx'
 import { TeamRosterAction } from './TeamRosterAction.tsx'
 import { registerAgentCardBadgeAdapters } from './agent-card-badges.tsx'
@@ -58,8 +58,18 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
  * set. A context that reads it without that declaration throws
  * `cannot get property "remote.settings" without inject`, which is exactly the
  * failure mode this plugin's own scope must never reproduce.
+ *
+ * `remote.models` is the same rule for the advisor page: it reads the provider
+ * catalogue through `ctx.remote.models.catalog()`, and without this entry the
+ * read is dispatched with no arguments and the Host answers
+ * `Remote payload must contain exactly one plain-object args field`. That
+ * surfaced as "the provider catalogue cannot be read at all", which hid every
+ * provider and model picker behind an unavailable state.
  */
-export const inject = ['slots', 'locale', 'configForms', 'remote', 'remote.session', 'remote.settings', 'sessions', 'uiWorkspace']
+export const inject = [
+  'slots', 'locale', 'configForms', 'remote', 'remote.session', 'remote.settings', 'remote.models',
+  'sessions', 'uiWorkspace',
+]
 
 /**
  * Host notifications that change which provider routes exist.
@@ -223,24 +233,36 @@ function registerUi(ctx: ClientContext, skills: TeamSkillsController, cardPatche
   }, ComposerTeamSelect)), 'agent-team-presets: composer control')
 
   // The model menu's Advisory gate sits directly after the official Agent
-  // teamwork switch, which is the list this row continues. The official switch
+  // teamwork entry, which is the list this row continues. The official entry
   // registers without an explicit order, so a positive order places this row
   // after it and before any later entry.
+  //
+  // The menu is two-level: the options list holds navigable rows, and a row with
+  // settings opens its own pane. The gate is therefore registered twice — the
+  // summary row that opens it, and the pane that holds the switch — matching how
+  // the official Agent-teamwork entry is built, so the two read as one list.
+  const advisoryInject = (sessionId: string): AdvisoryModeToggleInjected & TeamPresetsInjected => ({
+    ...controller.inject(),
+    requestAdvisoryEnabled: async (enabled) => {
+      const target = String(sessionId)
+      await controller.setAdvisoryEnabled(target, enabled)
+      // The store is the Host-confirmed value, so the answer comes from what
+      // was actually stored rather than from the call having returned.
+      const landed = controller.store.getSnapshot().advisorySessions.includes(target) === enabled
+      return landed ? null : t('advisorySaveFailed')
+    },
+  })
   ctx.effect(() => ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
     name: 'conversation.input.model.options',
-    id: 'agent-team-presets-advisory',
+    id: ADVISORY_PANE_KEY,
     order: 10,
     locale: NS,
-    inject: (sessionId): AdvisoryModeToggleInjected & TeamPresetsInjected => ({
-      ...controller.inject(),
-      requestAdvisoryEnabled: async (enabled) => {
-        const target = String(sessionId)
-        await controller.setAdvisoryEnabled(target, enabled)
-        // The store is the Host-confirmed value, so the answer comes from what
-        // was actually stored rather than from the call having returned.
-        const landed = controller.store.getSnapshot().advisorySessions.includes(target) === enabled
-        return landed ? null : t('advisorySaveFailed')
-      },
-    }),
-  }, AdvisoryModeToggle)), 'agent-team-presets: advisory gate')
+    inject: advisoryInject,
+  }, AdvisoryModeToggle)), 'agent-team-presets: advisory gate row')
+  ctx.effect(() => ctx.slots.inject('conversation.input.model.pane', () => ctx.slots.register({
+    name: 'conversation.input.model.pane',
+    key: ADVISORY_PANE_KEY,
+    locale: NS,
+    inject: advisoryInject,
+  }, AdvisoryModePane)), 'agent-team-presets: advisory gate pane')
 }

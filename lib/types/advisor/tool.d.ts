@@ -49,6 +49,10 @@ declare const CONSULT_VALUE_SCHEMA: {
                     readonly type: "string";
                     readonly required: true;
                 };
+                /** Thinking effort the consultation ran at; absent when the route sets none. */
+                readonly thinkingEffort: {
+                    readonly type: "string";
+                };
             };
         };
         readonly advice: {

@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
-import { AdvisoryModeToggle } from '../src/client/AdvisoryModeToggle.tsx'
+import { AdvisoryModePane, AdvisoryModeToggle, ADVISORY_PANE_KEY } from '../src/client/AdvisoryModeToggle.tsx'
 import type { AdvisoryModeToggleProps } from '../src/client/AdvisoryModeToggle.tsx'
 import { zh } from '../src/client/locales.ts'
 import type { TeamPresetsState } from '../src/client/team-presets-controller.ts'
@@ -38,13 +38,22 @@ function mount(initial = state(), overrides: Partial<AdvisoryModeToggleProps> = 
     },
     sessionId: 'session-1', locked: false,
     dismiss: vi.fn(), reportFailure: vi.fn(),
+    // The menu supplies these; a root Session with no subagent origin is the
+    // default, and `overrides` narrows it per case.
+    useSession: (select: (snapshot: { subagent: unknown }) => unknown) => select({ subagent: null }),
+    useSessions: (select: (state: { byId: Record<string, { origin?: string }> }) => unknown) =>
+      select({ byId: { 'session-1': {} } }),
+    openPane: vi.fn(),
     requestAdvisoryEnabled: vi.fn(async (_enabled: boolean) => null),
     useTeamPresets: (select: (snapshot: TeamPresetsState) => unknown) => select(current),
     ...overrides,
   } as unknown as AdvisoryModeToggleProps
+  /** Render the pane, where the switch lives, unless a case asks for the row. */
+  let surface: 'pane' | 'row' = 'pane'
   const render = (next: TeamPresetsState): void => {
     current = next
-    act(() => { root.render(<AdvisoryModeToggle {...props} />) })
+    const Component = surface === 'pane' ? AdvisoryModePane : AdvisoryModeToggle
+    act(() => { root.render(<Component {...props} />) })
   }
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   render(initial)
@@ -52,15 +61,22 @@ function mount(initial = state(), overrides: Partial<AdvisoryModeToggleProps> = 
   return { host, render, props }
 }
 
-it('preserves the Host-confirmed current-session gate and dismisses only its switch action', async () => {
+it('preserves the Host-confirmed current-session gate and keeps the pane open across a write', async () => {
   const { host, render, props } = mount()
   const toggle = host.querySelector<HTMLButtonElement>('[role="switch"]')!
   expect(toggle.getAttribute('aria-label')).toBe(zh.advisoryLabel)
   expect(toggle.getAttribute('aria-checked')).toBe('false')
-  expect(host.querySelector('[aria-label="' + zh.advisoryInfoLabel + '"]')).not.toBeNull()
+  // The pane ends at the description: the official Agent-teamwork pane has no
+  // trailing affordance, and a second glyph after the sentence read as a
+  // leftover rather than as help.
+  expect(host.querySelector('svg')).toBeNull()
   await act(async () => { toggle.click(); await Promise.resolve() })
   expect(props.requestAdvisoryEnabled).toHaveBeenCalledExactlyOnceWith(true)
-  expect(props.dismiss).toHaveBeenCalledTimes(1)
+  // The switch must not dismiss the menu. Dismissing closed the pane before the
+  // write settled, so the only feedback a click produced was the whole menu
+  // vanishing — which reads as "the switch does nothing".
+  expect(props.dismiss).not.toHaveBeenCalled()
+  expect(toggle.isConnected).toBe(true)
   expect(toggle.getAttribute('aria-checked')).toBe('false')
   render(state({ advisorySessions: ['session-2'] }))
   expect(toggle.getAttribute('aria-checked')).toBe('false')
@@ -71,15 +87,52 @@ it('preserves the Host-confirmed current-session gate and dismisses only its swi
   expect(toggle.getAttribute('aria-checked')).toBe('true')
 })
 
-it('offers only the session switch and information button, never FieldPickers or route controls', () => {
+it('offers only the session switch and information affordance, never FieldPickers or route controls', () => {
   const { host } = mount()
   expect(host.querySelectorAll('[role="switch"]')).toHaveLength(1)
-  expect(host.querySelectorAll('button')).toHaveLength(2)
+  // One button: the switch itself. The information affordance is inline text
+  // with a tooltip, not a second control competing for the row's hit target.
+  expect(host.querySelectorAll('button')).toHaveLength(1)
   expect(host.querySelector('input, select, textarea, [aria-haspopup="listbox"], [role="listbox"], [role="menuitem"], [role="group"]')).toBeNull()
   for (const label of [zh.provider, zh.model, zh.effort]) {
     expect([...host.querySelectorAll('label, span')].some(node => node.textContent === label)).toBe(false)
     expect(host.querySelector(`[aria-label="${label}"]`)).toBeNull()
   }
+})
+
+it('renders the summary row as a menu item that opens its pane and never toggles the gate', () => {
+  const { host, props } = mount()
+  // Re-render as the root-menu row rather than the pane.
+  const rowHost = document.createElement('div')
+  document.body.append(rowHost)
+  const rowRoot = createRoot(rowHost)
+  act(() => { rowRoot.render(<AdvisoryModeToggle {...props} />) })
+  const row = rowHost.querySelector<HTMLButtonElement>('[role="menuitem"]')!
+  expect(row).not.toBeNull()
+  expect(row.getAttribute('data-model-menu-pane')).toBe(ADVISORY_PANE_KEY)
+  expect(row.querySelector(`[class*="state"]`)!.textContent).toBe(zh.advisoryOff)
+  act(() => { row.click() })
+  // The row navigates; it is not a switch, so it must not write the gate.
+  expect(props.openPane).toHaveBeenCalledExactlyOnceWith({ key: ADVISORY_PANE_KEY, title: zh.advisoryLabel })
+  expect(props.requestAdvisoryEnabled).not.toHaveBeenCalled()
+  expect(rowHost.querySelector('[role="switch"]')).toBeNull()
+  act(() => { rowRoot.unmount() })
+  rowHost.remove()
+  expect(host.querySelector('[role="switch"]')).not.toBeNull()
+})
+
+it('keeps the summary row visible but disabled when the deployment closes advisors', () => {
+  const { props } = mount(state({ advisorsSupported: false }))
+  const rowHost = document.createElement('div')
+  document.body.append(rowHost)
+  const rowRoot = createRoot(rowHost)
+  act(() => { rowRoot.render(<AdvisoryModeToggle {...props} />) })
+  const row = rowHost.querySelector<HTMLButtonElement>('[role="menuitem"]')!
+  // Dimmed, not hidden: a feature the reader has seen must not silently vanish.
+  expect(row).not.toBeNull()
+  expect(row.disabled).toBe(true)
+  act(() => { rowRoot.unmount() })
+  rowHost.remove()
 })
 
 it('keeps pending gate writes disabled, reports failures, and retains the Host value', async () => {

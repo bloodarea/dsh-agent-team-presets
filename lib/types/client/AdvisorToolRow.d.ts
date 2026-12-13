@@ -35,6 +35,28 @@ export type AdvisorToolRowProps = ToolCallViewProps & {
 export declare function secondsSince(startedAt: number, now: number): number;
 /** `38 秒` / `4 分 12 秒`, in the units a waiting reader thinks in. */
 export declare function durationText(seconds: number, t: Translate): string;
+/** One advisor route, as the advice header shows it. */
+export interface AdvisorRoute {
+    readonly provider: string;
+    readonly model: string;
+    readonly effort?: string;
+}
+/**
+ * Read the advisor's route from the consultation identity.
+ *
+ * The structured fields are authoritative: the Host reports provider, model,
+ * and effort separately, and a model id may itself contain slashes
+ * (`codex/gpt-6.2-sol`), so splitting a joined string would have to guess where
+ * the model ends. The joined `provider/model` form is still read as a fallback
+ * for a record written before the effort was reported separately.
+ * @param advisor - the identity from the consultation value.
+ * @returns the route to display; absent when nothing identifies a model.
+ */
+export declare function routeParts(advisor: {
+    readonly provider?: string | undefined;
+    readonly model?: string | undefined;
+    readonly thinkingEffort?: string | undefined;
+} | undefined): AdvisorRoute | undefined;
 /**
  * Render one `consult_advisor` call.
  * @param props - keyed toolview payload plus this plugin's locale seat.

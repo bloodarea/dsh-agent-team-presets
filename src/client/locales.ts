@@ -75,7 +75,8 @@ export type TeamPresetsLocaleKey =
   | 'reuseLabel' | 'reuseDescription' | 'reuseUnavailable' | 'reuseSaved' | 'reuseSaveFailed'
   | 'reuseNext' | 'reuseNextOff' | 'reuseNone'
   // Model-menu Advisory team gate.
-  | 'advisoryLabel' | 'advisoryInfoLabel' | 'advisoryDescription' | 'advisoryFailed' | 'advisorySaveFailed'
+  | 'advisoryLabel' | 'advisoryOn' | 'advisoryOff' | 'advisoryDescription'
+  | 'advisoryFailed' | 'advisorySaveFailed'
   // Advisor settings and model-menu routes.
   | 'advisorRoute' | 'advisorRouteUnset' | 'advisorEnabled'
   | 'advisorModeTitle' | 'advisorModeHint'
@@ -422,7 +423,8 @@ export const en: Record<TeamPresetsLocaleKey, string> = {
   tabLinks: 'Integrations',
   tabAdvisors: 'Advisory team',
   advisoryLabel: 'Start Advisory team consultation',
-  advisoryInfoLabel: 'About Advisory team consultation',
+  advisoryOn: 'On',
+  advisoryOff: 'Off',
   advisoryDescription: 'The global switch in Settings makes advisors available; this per-Session gate enables consultation for this conversation.',
   advisoryFailed: 'Could not confirm the Advisory team gate was saved. Try again: {message}',
   advisorySaveFailed: 'Could not confirm the Advisory team gate was saved. Try again.',
@@ -881,7 +883,8 @@ export const zh: Record<TeamPresetsLocaleKey, string> = {
   tabLinks: '插件联动',
   tabAdvisors: '顾问团队',
   advisoryLabel: '启动顾问团队咨询',
-  advisoryInfoLabel: '关于顾问团队咨询',
+  advisoryOn: '开启',
+  advisoryOff: '关闭',
   advisoryDescription: '设置页全局开关决定顾问是否可用，此开关决定当前会话是否启用咨询。',
   advisoryFailed: '无法确认顾问团队咨询开关是否已保存，请重试：{message}',
   advisorySaveFailed: '无法确认顾问团队咨询开关是否已保存，请重试。',

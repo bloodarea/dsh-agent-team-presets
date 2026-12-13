@@ -73,8 +73,12 @@ export function AdvisorSettingsView(props: AdvisorSettingsViewProps) {
     || props.pending !== undefined || props.settingPending !== undefined
   const locked = props.disabled || busy
   const catalogueReady = props.catalogue === 'ready'
-  // A route is only meaningful for a kind that is switched on, so every route
-  // control stays locked until that kind's own switch is on.
+  // The route and the switch are independent: a route is configuration, the
+  // switch only says whether consultation runs. Locking the pickers behind the
+  // switch forced the order "turn it on, then discover you must choose a
+  // model", and left the page unusable while a deployment ships no default.
+  // Only real unavailability locks a route here — the document, a pending
+  // write, or a catalogue that has not loaded.
   const routeLocked = locked || !catalogueReady
   const status = props.disabled ? t('readOnly')
     : props.settingWrite === 'failed' || props.write === 'failed' ? t('advisorSaveFailed')
@@ -124,7 +128,7 @@ export function AdvisorSettingsView(props: AdvisorSettingsViewProps) {
                       { id: '', label: t('advisorRouteUnset') },
                       ...props.providers.map(choice => ({ id: choice.id, label: choice.name })),
                     ], providerId)}
-                    disabled={routeLocked || !enabled}
+                    disabled={routeLocked}
                     onChange={provider => {
                       props.onEntry(spec.kind, { provider, model: '', thinkingEffort: '' })
                     }}
@@ -136,7 +140,10 @@ export function AdvisorSettingsView(props: AdvisorSettingsViewProps) {
                       { id: '', label: t('advisorRouteUnset') },
                       ...(provider?.models ?? []).map(choice => ({ id: choice.id, label: choice.name })),
                     ], modelId)}
-                    disabled={routeLocked || !enabled || provider === undefined}
+                    // A model belongs to a provider, so this one still waits for
+                    // the provider above it — that is a data dependency, not the
+                    // switch.
+                    disabled={routeLocked || provider === undefined}
                     onChange={model => { props.onEntry(spec.kind, { model, thinkingEffort: '' }) }}
                   />
                   <FieldPicker
@@ -146,7 +153,7 @@ export function AdvisorSettingsView(props: AdvisorSettingsViewProps) {
                       { id: '', label: t('effortDefault') },
                       ...(model?.efforts ?? []).map(choice => ({ id: choice.id, label: choice.name })),
                     ], effortId)}
-                    disabled={routeLocked || !enabled || model === undefined || model.efforts.length === 0}
+                    disabled={routeLocked || model === undefined || model.efforts.length === 0}
                     onChange={thinkingEffort => { props.onEntry(spec.kind, { thinkingEffort }) }}
                   />
                 </div>
