@@ -32,6 +32,16 @@
       "patchedSha256": "57dd3b61ce00512c62ff52f051fb71ef92cd8114c609e98344cc724dc0b8c7cf"
     },
     {
+      "id": "dsh-better-sidebar",
+      "packageName": "dsh-better-sidebar",
+      "version": "0.35.1",
+      "source": "omdsh-dev/DSH-better-sidebar@4306b053bee98a5e6c5ea6285a4d697adea4f28d",
+      "asset": "dsh-better-sidebar-0.35.1.client.js.gz",
+      "service": "betterSidebarAgentCardBadges",
+      "pristineSha256": "c91bea861fff855799c1f5c436eff5939f1656d2d01913b90c741e0227fab678",
+      "patchedSha256": "b59a771c5aa9e1e680bfb578d67ee5c246ecb772cc863e8834e70dd5e0277f7c"
+    },
+    {
       "id": "dsh-context",
       "packageName": "dsh-context",
       "version": "0.84.1",

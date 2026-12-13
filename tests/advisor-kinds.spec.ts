@@ -25,10 +25,14 @@ describe('general advisor instruction set', () => {
     expect(GENERAL?.prompt).toContain('A risk with no check is a worry, not advice')
   })
 
-  it('closes the loop on advice given earlier in the same transcript', () => {
-    // Without this, a point the agent quietly dropped never comes back.
+  it('closes the loop on earlier advice that still bears on the current work', () => {
+    // Without this, a point the agent quietly dropped never comes back. The
+    // condition matters as much as the requirement: a rule that asks about
+    // every earlier point made each answer walk the whole history, which is
+    // how a consultation turns into a checklist of old tasks.
     expect(GENERAL?.prompt).toContain('Follow-up on earlier advice')
-    expect(GENERAL?.prompt).toContain('Do not silently drop a point you raised earlier')
+    expect(GENERAL?.prompt).toContain('still bears on what the agent is doing now')
+    expect(GENERAL?.prompt).toContain('no longer affects the current decision needs no line')
   })
 
   it('judges the result only, not process the user never asked for', () => {

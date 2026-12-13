@@ -86,7 +86,13 @@ export const PIPELINE_TARGETS = Object.freeze([
       {
         file: 'contrib/agent-card-badges/dsh-better-sidebar-0.34.0.patch',
         baseline: '0.34.0',
-        versions: ['>=0.34.0 <0.35.0'],
+        /**
+         * 0.35.0 and 0.35.1 changed the editor's selection popover and the
+         * package metadata; none of the four files this patch touches moved.
+         * The range is capped at 0.36.0 so the next upstream change to the
+         * agent-card surface fails the rebuild instead of fuzzing into place.
+         */
+        versions: ['>=0.34.0 <0.36.0'],
       },
       {
         file: 'contrib/agent-card-badges/dsh-better-sidebar-0.32.0.patch',
