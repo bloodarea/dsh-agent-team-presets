@@ -46,3 +46,23 @@ export declare function teamModeOf(projections: unknown, agent: Agent): boolean 
  * @returns whether to register the seven tools.
  */
 export declare function teamModeAdmitsTools(projections: unknown, agent: Agent): boolean;
+/**
+ * The Team selection a Session should be treated as carrying, given its mode.
+ *
+ * A Session's stored `selections` row is not, on its own, evidence that the
+ * Session has a Team: the composer's "Agent Teams" switch flips the Host mode
+ * (`agentTeams.setEnabled`) without clearing this plugin's stored selection. So
+ * when the mode reads a positive "off", the row is stale and must be ignored —
+ * otherwise a Session the user sees as "No team" is adopted as if it still
+ * selected a Team, and the quarantine guard pauses it on a running task.
+ *
+ * An UNKNOWN mode (`undefined`, a deployment with no Agent Teams service) keeps
+ * the legacy behaviour and reads the row as before.
+ * @param selections - the stored Team selections.
+ * @param sessionId - the Session whose selection is wanted.
+ * @param mode - the Session's Team mode: `true`, `false`, or `undefined` unknown.
+ * @returns the matching selection, or `undefined` when the mode is positively off.
+ */
+export declare function selectionForTeamMode<T extends {
+    sessionId: string;
+}>(selections: readonly T[], sessionId: string, mode: boolean | undefined): T | undefined;

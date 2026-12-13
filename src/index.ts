@@ -44,7 +44,7 @@ import { registerAdvisorReview } from './advisor/review.ts'
 import { registerAdvisorSkill } from './advisor/skill.ts'
 import { RUN_CODE_NAME } from '@deepseek-ai/dsh-tools'
 import { registerPresetTools } from './preset-tools.ts'
-import { teamModeAdmitsTools } from './team-mode.ts'
+import { selectionForTeamMode, teamModeOf } from './team-mode.ts'
 import { CAPTAIN_ROLE, TeamSkills, resolveSkillRoot } from './team-skills/index.ts'
 import type { AgentSkillSync } from './team-skills/index.ts'
 import { TeamSkillService } from './team-skills/service.ts'
@@ -1104,9 +1104,6 @@ export function apply(ctx: Context, config: Config): void {
    */
   const adopt = (agent: Agent, startingTask: boolean): void => {
     if (disposed) return
-    const selection = config.selections.get().find(row => row.sessionId === agent.session.id)
-    const selectedId = selection?.teamId
-    const selectedRole = selectedRoleId(selection)
     // The seven Team-themed tools follow the Session's Team mode, exactly as the
     // official team_task_* tools do: with Team mode off there is no Team, no
     // selected role and no library to manage, and the composer offers no Team
@@ -1120,7 +1117,16 @@ export function apply(ctx: Context, config: Config): void {
     // must keep the tools exactly as they were.
     let projections: unknown
     try { projections = ctx.get('sessionProjections') } catch { projections = undefined }
-    const teamToolsAdmitted = teamModeAdmitsTools(projections, agent)
+    const teamMode = teamModeOf(projections, agent)
+    const teamToolsAdmitted = teamMode !== false
+    // With Team mode positively off there is no Team. A stale `selections` row —
+    // the composer's "Agent Teams" switch turns the Host mode off without
+    // clearing this plugin's stored selection — must not be read back as a
+    // selected Team, or a Session the user plainly sees as "No team" is adopted
+    // as if it still had one and quarantined on a running task.
+    const selection = selectionForTeamMode(config.selections.get(), agent.session.id, teamMode)
+    const selectedId = selection?.teamId
+    const selectedRole = selectedRoleId(selection)
     if (!teamToolsAdmitted) {
       presetTools.get(agent)?.()
       presetTools.delete(agent)

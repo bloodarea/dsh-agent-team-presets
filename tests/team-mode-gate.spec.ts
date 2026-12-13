@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { teamModeAdmitsTools, teamModeOf } from '../src/team-mode.ts'
+import { selectionForTeamMode, teamModeAdmitsTools, teamModeOf } from '../src/team-mode.ts'
 
 /** A projection registry that answers one fixed `agentTeam` view. */
 function registry(enabled: boolean | undefined) {
@@ -41,5 +41,26 @@ describe('the Team-mode gate', () => {
     expect(teamModeAdmitsTools(registry(false), agent)).toBe(false)
     expect(teamModeAdmitsTools(undefined, agent)).toBe(true)
     expect(teamModeAdmitsTools(registry(undefined), agent)).toBe(true)
+  })
+})
+
+describe('the stored selection is read only while the mode allows a Team', () => {
+  const rows = [{ sessionId: 's1', teamId: 'builtin-lightweight' }]
+
+  it('ignores a stale selection once the mode is positively off', () => {
+    // The composer switch flips the Host mode off without clearing this row; a
+    // Session the user sees as "No team" must not be adopted as a Team member.
+    expect(selectionForTeamMode(rows, 's1', false)).toBeUndefined()
+  })
+
+  it('keeps the selection while on, and when the mode is unobservable', () => {
+    expect(selectionForTeamMode(rows, 's1', true)).toEqual(rows[0])
+    // A deployment with no Agent Teams service cannot read a mode: the legacy
+    // behaviour must stay, reading the row as before.
+    expect(selectionForTeamMode(rows, 's1', undefined)).toEqual(rows[0])
+  })
+
+  it('still matches only the requested Session', () => {
+    expect(selectionForTeamMode(rows, 'other', true)).toBeUndefined()
   })
 })
