@@ -172,12 +172,25 @@ describe('consult_advisor', () => {
     expect(h.adapter.requests).toHaveLength(0)
   })
 
-  it('returns a readable rejection for an empty question instead of spending a call', async () => {
-    const h = await setup()
+  it('asks its own review question when the caller omits one', async () => {
+    // The tool exists to have the work reviewed, and the transcript already
+    // says what the work is. A caller forced to write a question would describe
+    // its own work a second time, and that paraphrase is exactly the evidence
+    // the advisor cannot check.
+    const h = await setup({ script: [textResponse('Look at the retry path.')] })
+    const value = payload(await call(h, {}))
+    expect(value.status).toBe('ok')
+    expect(h.adapter.requests).toHaveLength(1)
+    const content = h.adapter.requests[0]?.messages.flatMap(message => message.content)
+      .flatMap(block => block.type === 'text' ? [block.text] : []).join('\n') ?? ''
+    expect(content).toContain('Review the work in the transcript above')
+  })
+
+  it('reads a whitespace-only question as omitted rather than as a rejection', async () => {
+    const h = await setup({ script: [textResponse('Nothing to change.')] })
     const value = payload(await call(h, { question: '   ' }))
-    expect(value.status).toBe('rejected')
-    expect(value.note).toContain('question was empty')
-    expect(h.adapter.requests).toHaveLength(0)
+    expect(value.status).toBe('ok')
+    expect(h.adapter.requests).toHaveLength(1)
   })
 
   it('turns a failed advisor call into an outcome result, never an error result', async () => {

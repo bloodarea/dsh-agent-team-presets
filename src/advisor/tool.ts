@@ -46,7 +46,17 @@ const STATUSES = [
   'rejected',
 ] as const
 
-const CONSULT_ADVISOR_DESCRIPTION = 'Ask an independent advisor model for a second opinion on your work. The advisor receives a transcript of this Session — the user\'s own messages, your messages, and your tool calls and their results — plus your question and an optional focus. It holds no tools: it cannot read files, run commands, or change anything, so put in the question whatever it needs to know. It runs on its own model route and returns advice as text; the decision to follow it stays with you. Use it when a requirement is open to interpretation, when an approach is not converging, or before you declare the work done.'
+const CONSULT_ADVISOR_DESCRIPTION = 'Ask an independent advisor model to review your work. This tool takes no required parameters: your entire conversation is forwarded automatically, including the task, every tool call and result, and what you have written in this turn. The advisor holds no tools — it cannot read files, run commands, or change anything — so it judges your work from that transcript alone. It runs on its own model route and returns advice as text; the decision to follow it stays with you. Consult it when a requirement is open to interpretation, when an approach is not converging, or before you declare the work done. It answers NO_CONCERNS when it finds nothing worth changing.'
+
+/**
+ * The question asked when the caller supplies none.
+ *
+ * It names the review the advisor's own instructions already describe, rather
+ * than asking something new: the prompt's three-part structure (requirements,
+ * risks, earlier advice) is what the answer must contain, so the default only
+ * has to point at the transcript and let that structure do the work.
+ */
+const DEFAULT_CONSULT_QUESTION = 'Review the work in the transcript above and tell me what I must change or check before I go on.'
 
 /** The advisor that answered, so the caller knows which route was spent. */
 const ADVISOR_IDENTITY_SCHEMA = {
@@ -111,7 +121,7 @@ export function registerAdvisorTool(
     description: CONSULT_ADVISOR_DESCRIPTION,
     parameters: {
       advisor: { type: 'string', description: 'Advisor kind to consult, using an available kind id. Omit to use the first enabled kind.' },
-      question: { type: 'string', required: true, description: 'What you want a second opinion on, stated concretely.' },
+      question: { type: 'string', description: 'Optional. What you want a second opinion on. Omit it to ask the advisor to review the work as a whole, which is what this tool is built for.' },
       focus: { type: 'string', description: 'Optional hint narrowing what part of the Session matters, such as a file, a requirement, or a decision.' },
     },
     output: {
@@ -187,15 +197,14 @@ export function registerAdvisorTool(
           durationMs: 0,
         }
       }
-      const question = args.question.trim()
-      if (question === '') {
-        return {
-          status: 'rejected' as const,
-          advisor: identityOf(advisor),
-          note: 'The question was empty, so nothing was sent to the advisor. State what you want a second opinion on.',
-          durationMs: 0,
-        }
-      }
+      // An absent question is the normal case, not an error: the tool exists to
+      // have the work reviewed, and the transcript already says what the work
+      // is. Requiring a question would make the caller describe the work a
+      // second time — and a caller that paraphrases its own work is exactly the
+      // evidence the advisor cannot check. A blank string is read the same way,
+      // because a model that filled the field with whitespace meant to omit it.
+      const asked = args.question?.trim() ?? ''
+      const question = asked === '' ? DEFAULT_CONSULT_QUESTION : asked
       const settled = await runtime.consult({
         agent: caller,
         kind: advisor.spec.kind,
