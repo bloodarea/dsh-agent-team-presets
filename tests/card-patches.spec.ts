@@ -15,8 +15,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import {
-  CARD_PATCH_TARGETS, catalogTargetsFor, findCardPatchTarget, installCardPatch, mergeCatalogTargets,
-  parseCardPatchCatalog, resolveTargetView, targetState, uninstallCardPatch,
+  cardPatchEnvironmentFor, CARD_PATCH_TARGETS, catalogTargetsFor, findCardPatchTarget, installCardPatch,
+  mergeCatalogTargets, parseCardPatchCatalog, realCardPatchEnvironment, resolveTargetView, targetState,
+  uninstallCardPatch,
 } from '../src/card-patches.ts'
 import type { CardPatchEnvironment, CardPatchTarget } from '../src/card-patches.ts'
 
@@ -109,6 +110,74 @@ describe('installed bundle classification', () => {
     expect(targetState(f.target, { ...f.env, resolvePackage: () => undefined })).toMatchObject({
       state: 'absent', packageName: 'fixture-plugin', supportedVersion: '1.2.3',
     })
+  })
+
+  it('resolves targets from the running profile, not from where this module really lives', () => {
+    // Regression: this plugin is usually LINKED into a profile, so Node resolves
+    // its own module URL to the checkout. Resolving from `import.meta.url` then
+    // searched the checkout's ancestors and reported every installed target as
+    // absent while the profile beside it held them.
+    const root = workspace()
+    const profile = join(root, 'profile')
+    mkdirSync(join(profile, 'node_modules', 'linked-target'), { recursive: true })
+    writeFileSync(
+      join(profile, 'node_modules', 'linked-target', 'package.json'),
+      JSON.stringify({ name: 'linked-target', version: '2.0.0' }),
+    )
+    const previous = process.env['DSH_PROFILE_DIR']
+    process.env['DSH_PROFILE_DIR'] = profile
+    try {
+      expect(realCardPatchEnvironment.resolvePackage('linked-target')).toBe(
+        join(profile, 'node_modules', 'linked-target'),
+      )
+      expect(realCardPatchEnvironment.resolvePackage('not-installed')).toBeUndefined()
+    } finally {
+      if (previous === undefined) delete process.env['DSH_PROFILE_DIR']
+      else process.env['DSH_PROFILE_DIR'] = previous
+    }
+  })
+
+  it('never falls through to another profile, and refuses to guess when none is known', () => {
+    // Regression: an earlier revision defaulted the profile name to `web`. On a
+    // non-web profile that did not merely misreport state — an install would
+    // hash-check, back up, and overwrite a bundle belonging to a profile the
+    // user was not running.
+    const root = workspace()
+    const running = join(root, 'profiles', 'running')
+    const web = join(root, 'profiles', 'web')
+    mkdirSync(join(web, 'node_modules', 'only-in-web'), { recursive: true })
+    writeFileSync(
+      join(web, 'node_modules', 'only-in-web', 'package.json'),
+      JSON.stringify({ name: 'only-in-web', version: '1.0.0' }),
+    )
+    mkdirSync(running, { recursive: true })
+
+    // Bound to a profile that does not hold the package: absent, not "web's copy".
+    expect(cardPatchEnvironmentFor(running).resolvePackage('only-in-web')).toBeUndefined()
+    // Bound to the profile that does hold it: found.
+    expect(cardPatchEnvironmentFor(web).resolvePackage('only-in-web')).toBe(join(web, 'node_modules', 'only-in-web'))
+
+    // Unbound, with a `web` profile that DOES hold the package, and no profile
+    // name in the environment. Guessing `web` would return its copy; the only
+    // correct answer is "unknown". This is the case that distinguishes the two
+    // implementations, so it is the assertion the regression depends on.
+    const saved = { dir: process.env['DSH_PROFILE_DIR'], name: process.env['DSH_PROFILE'], home: process.env['DSH_HOME'] }
+    delete process.env['DSH_PROFILE_DIR']
+    delete process.env['DSH_PROFILE']
+    process.env['DSH_HOME'] = root
+    try {
+      expect(cardPatchEnvironmentFor().resolvePackage('only-in-web')).toBeUndefined()
+      // An explicit launcher environment is still honoured.
+      process.env['DSH_PROFILE'] = 'web'
+      expect(cardPatchEnvironmentFor().resolvePackage('only-in-web')).toBe(join(web, 'node_modules', 'only-in-web'))
+    } finally {
+      for (const [key, value] of [
+        ['DSH_PROFILE_DIR', saved.dir], ['DSH_PROFILE', saved.name], ['DSH_HOME', saved.home],
+      ] as const) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
   })
 
   it('refuses a version this build was not produced from', () => {

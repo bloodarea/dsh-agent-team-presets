@@ -264,29 +264,93 @@ function shippedBackups(): string {
 }
 
 /**
+ * The profile directory the Host is actually running, or undefined when unknown.
+ *
+ * Order matters, and the first entry is the only authoritative one:
+ *
+ * 1. `profileContext.dir` — the Host publishes the composed profile it booted,
+ *    so this is the same directory the browser is served from, whatever
+ *    `--profile` was passed.
+ * 2. `DSH_PROFILE_DIR` — a launcher that exports it for this process.
+ * 3. `$DSH_HOME/profiles/${DSH_PROFILE}` — the on-disk convention.
+ *
+ * There is deliberately **no default profile name**. Guessing `web` would be
+ * wrong on every other profile, and the failure is not a cosmetic one: an
+ * install would hash-check, back up, and overwrite a bundle belonging to a
+ * profile the user is not running. "Unknown" must stay unknown so callers can
+ * refuse; a profile named `web` is still reached through the explicit branches.
+ * @param hostDirectory - `profileContext.dir`, when the caller could read it.
+ * @returns the absolute profile directory, or undefined when it cannot be known.
+ */
+function runningProfileDirectory(hostDirectory?: string): string | undefined {
+  if (hostDirectory !== undefined && hostDirectory !== '') return hostDirectory
+  const explicit = process.env['DSH_PROFILE_DIR']
+  if (explicit !== undefined && explicit !== '') return explicit
+  const name = process.env['DSH_PROFILE']
+  if (name === undefined || name === '') return undefined
+  const home = process.env['DSH_HOME'] !== undefined && process.env['DSH_HOME'] !== ''
+    ? process.env['DSH_HOME']
+    : join(homedir(), '.dsh')
+  return join(home, 'profiles', name)
+}
+
+/**
  * Resolve a package the way the running profile resolves it.
  *
- * This module is loaded from the profile's `node_modules`, so the package beside
- * it is the one the browser is served. A resolution failure is "not installed"
- * rather than an error: a profile without a target is the ordinary case.
+ * Resolution deliberately does NOT start from `import.meta.url`. A plugin that
+ * is linked into a profile (the ordinary development setup, and how this one is
+ * installed here) resolves to its real checkout, so `require.resolve` would
+ * search that checkout's ancestors and report every target as absent even while
+ * the profile beside it holds them. Anchoring on the profile directory asks the
+ * question the settings page is actually about: what the running profile has.
+ *
+ * A resolution failure is "not installed" rather than an error: a profile
+ * without a target is the ordinary case.
  * @param packageName - the target package name.
- * @returns its directory, or undefined when it is absent.
+ * @param hostDirectory - `profileContext.dir`, when the caller could read it.
+ * @returns its directory, or undefined when it is absent or unknowable.
  */
-function resolveProfilePackage(packageName: string): string | undefined {
+function resolveProfilePackage(packageName: string, hostDirectory?: string): string | undefined {
+  const profile = runningProfileDirectory(hostDirectory)
+  if (profile === undefined) return undefined
+  const modules = join(profile, 'node_modules')
+  // A direct probe answers the question without depending on the package's own
+  // `exports` map: `require.resolve('<pkg>/package.json')` throws
+  // ERR_PACKAGE_PATH_NOT_EXPORTED for a package that does not export that path,
+  // which would misreport an installed package as missing.
+  const direct = join(modules, packageName)
+  if (existsSync(join(direct, 'package.json'))) return direct
   try {
-    const require = createRequire(import.meta.url)
+    // Hoisted or nested layouts still resolve; this is the fallback, not the
+    // primary answer.
+    const require = createRequire(join(modules, 'noop.js'))
     return dirname(require.resolve(`${packageName}/package.json`))
   } catch {
     return undefined
   }
 }
 
-/** The real environment: the running profile's packages and this plugin's directories. */
-export const realCardPatchEnvironment: CardPatchEnvironment = {
-  resolvePackage: resolveProfilePackage,
-  backupDirectory: shippedBackups,
-  assetDirectory: shippedAssets,
+/**
+ * The real environment, optionally bound to the profile the Host reports.
+ *
+ * Binding is what makes a non-`web` profile work: the Host publishes
+ * `profileContext.dir`, and without it this module can only fall back to
+ * launcher environment variables, which a GUI process does not necessarily
+ * carry. An unbound environment therefore refuses to resolve rather than
+ * guessing a profile and acting on the wrong one.
+ * @param profileDirectory - `profileContext.dir` from the running Host.
+ * @returns the environment every patch operation should use.
+ */
+export function cardPatchEnvironmentFor(profileDirectory?: string): CardPatchEnvironment {
+  return {
+    resolvePackage: (packageName: string) => resolveProfilePackage(packageName, profileDirectory),
+    backupDirectory: shippedBackups,
+    assetDirectory: shippedAssets,
+  }
 }
+
+/** The environment with no bound profile: env variables, or nothing. */
+export const realCardPatchEnvironment: CardPatchEnvironment = cardPatchEnvironmentFor()
 
 /**
  * Read the installed package.json version.

@@ -27,7 +27,7 @@ import {
   rebuildCardPatch, revertShippedCardPatch, verifyShippedCardPatches,
 } from './card-patches/pipeline.mjs'
 import { parseCatalogDocument } from './card-patches/catalog.mjs'
-import { PIPELINE_TARGETS, findPipelineTarget } from './card-patches/registry.mjs'
+import { PIPELINE_TARGETS, findPipelineTarget, patchForVersion } from './card-patches/registry.mjs'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -74,9 +74,16 @@ async function list() {
   const overlay = readOverlay()
   const rows = PIPELINE_TARGETS.map(target => {
     const shipped = overlay.find(entry => entry.id === target.id)
-    return [target.id, target.packageName, shipped?.version ?? '(compiled baseline)', shipped?.asset ?? '—']
+    const baselines = (target.patches ?? []).map(entry => entry.baseline).join(', ')
+    return [
+      target.id,
+      target.packageName,
+      shipped?.version ?? '(compiled baseline)',
+      shipped?.asset ?? '—',
+      baselines === '' ? '—' : baselines,
+    ]
   })
-  printTable(['target', 'package', 'shipped version', 'asset'], rows)
+  printTable(['target', 'package', 'shipped version', 'asset', 'patch baselines'], rows)
   if (overlay.length === 0) console.log(`\n${OVERLAY_FILE} does not exist yet: only the versions compiled into src/card-patches.ts are offered.`)
 }
 
@@ -87,7 +94,14 @@ async function plan(flags) {
   const overlay = readOverlay()
   const shipped = overlay.find(entry => entry.id === target.id)
   const ref = flags.get('ref') ?? `${target.tagPrefix}${version}`
-  const patchFile = join(repoRoot, target.patch)
+  let recipe
+  try {
+    recipe = patchForVersion(target, version)
+  } catch (error) {
+    recipe = undefined
+    console.log(`${error instanceof Error ? error.message : String(error)}`)
+  }
+  const patchFile = recipe === undefined ? undefined : join(repoRoot, recipe.file)
   const probeRoot = mkdtempSync(join(tmpdir(), 'card-patch-probe-'))
   let published
   try {
@@ -102,7 +116,9 @@ async function plan(flags) {
   console.log(`version       ${version}`)
   console.log(`source        ${target.repository} @ ${ref}`)
   console.log(`published     ${published}`)
-  console.log(`patch         ${existsSync(patchFile) ? target.patch : `${target.patch} (missing)`}`)
+  console.log(`patch         ${recipe === undefined
+    ? 'no recipe claims this version'
+    : existsSync(patchFile) ? `${recipe.file} (baseline ${recipe.baseline})` : `${recipe.file} (missing)`}`)
   console.log(`artifact      ${target.artifact}, service ${target.service}`)
   console.log(`currently     ${shipped === undefined ? 'compiled baseline only' : `${shipped.version} via ${OVERLAY_FILE}`}`)
   console.log(`\n${flags.get('write') === 'true' ? 'rebuild would publish' : 'rebuild is a dry run; add --write to publish'}`)
@@ -212,13 +228,37 @@ async function revert(flags) {
   else console.log(`\n${target.id} ${version}: restored ${result.bytes} bytes in ${result.restored}`)
 }
 
+/**
+ * The versions compiled into `src/card-patches.ts`.
+ *
+ * That module is TypeScript and imports its types, so this reads the literal
+ * entries it declares instead of importing it. Only `verify` needs them, and
+ * only to prove their assets exist: the runtime merges the same two lists, so a
+ * compiled entry whose asset went missing would be offered and then fail on
+ * install.
+ * @returns one `{id, packageName, version, asset, service, patchedSha256}` per compiled target.
+ */
+function readCompiledTargets() {
+  const source = readFileSync(join(repoRoot, 'src', 'card-patches.ts'), 'utf8')
+  const body = source.slice(source.indexOf('const COMPILED_TARGETS'), source.indexOf('export const CARD_PATCH_CATALOG_VERSION'))
+  const entries = []
+  const pattern = /id: '([^']+)',[\s\S]*?packageName: '([^']+)',[\s\S]*?version: '([^']+)',[\s\S]*?asset: '([^']+)',[\s\S]*?service: '([^']+)',[\s\S]*?patchedSha256: '([0-9a-f]{64})'/g
+  for (const match of body.matchAll(pattern)) {
+    const [, id, packageName, version, asset, service, patchedSha256] = match
+    entries.push({ id, packageName, version, asset, service, patchedSha256 })
+  }
+  return entries
+}
+
 /** `verify`: prove the shipped catalog matches the shipped assets. */
 async function verify() {
-  const { rows, problems } = verifyShippedCardPatches(repoRoot)
+  const compiled = readCompiledTargets()
+  const { rows, problems } = verifyShippedCardPatches(repoRoot, compiled)
   if (rows.length === 0) {
-    console.log(`No ${OVERLAY_FILE}: the compiled baseline is covered by tests/card-patches.spec.ts.`)
+    console.log('No card-patch catalog or compiled baseline found; nothing to verify.')
     return
   }
+  if (compiled.length > 0) console.log(`${compiled.length} compiled baseline row(s) verified in addition to ${OVERLAY_FILE}.\n`)
   printTable(['target', 'version', 'result', 'detail'], rows.map(row => [row.id, row.version, row.ok ? 'ok' : 'FAILED', row.detail]))
   if (problems.length > 0) {
     console.error(`\n${problems.length} problem${problems.length === 1 ? '' : 's'}:`)

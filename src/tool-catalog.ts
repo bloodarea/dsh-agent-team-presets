@@ -15,7 +15,7 @@ import { GET_TEAM_PRESET_DESCRIPTION, SPAWN_TEAM_MEMBER_DESCRIPTION, UPDATE_TEAM
 import { IMPLICIT_TOOLS } from './presets.ts'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { TeamExecutionMonitor } from './execution.ts'
-import { catalogIdentities, catalogTargetsFor, installCardPatch, resolveInstalledTarget, resolveTargetView, uninstallCardPatch } from './card-patches.ts'
+import { cardPatchEnvironmentFor, catalogIdentities, catalogTargetsFor, installCardPatch, resolveInstalledTarget, resolveTargetView, uninstallCardPatch } from './card-patches.ts'
 import type { CardPatchEnvironment } from './card-patches.ts'
 import type {
   CardPatchResult, CardPatchTargetView, TeamExecutionSnapshot, TeamRosterValue, ToolCatalogValue, ToolChoice, ToolSource,
@@ -127,6 +127,25 @@ function attributionOf(name: string): { source: ToolSource; server?: string } {
   return { source: 'other' }
 }
 
+/**
+ * The profile directory the Host published, when this composition has one.
+ *
+ * `profileContext` is optional: a bare test composition mounts the catalog
+ * without the Host's boot services. Reading it with `get` rather than
+ * declaring it in `inject` keeps that composition mountable, while a real
+ * deployment gets the authoritative directory instead of a guess.
+ * @param ctx - the Host context.
+ * @returns the profile directory, or undefined when it is not published.
+ */
+function profileDirectoryOf(ctx: Context): string | undefined {
+  try {
+    const profile = ctx.get('profileContext' as never) as { dir?: unknown } | undefined
+    return typeof profile?.dir === 'string' && profile.dir !== '' ? profile.dir : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** Remote catalog of the deployment's inherited and Team tool names. */
 export default class TeamPresetsToolCatalog extends TypertRemoteService {
   static inject = ['tools', 'typert']
@@ -144,7 +163,7 @@ export default class TeamPresetsToolCatalog extends TypertRemoteService {
     this.monitor = config.monitor
     this.rosterSource = config.roster
     this.memberIdentitySource = config.isPresetMember
-    this.cardPatchEnvironment = config.cardPatches
+    this.cardPatchEnvironment = config.cardPatches ?? cardPatchEnvironmentFor(profileDirectoryOf(ctx))
   }
 
   /**

@@ -7,7 +7,9 @@ These source patches add an optional Client Cordis service owned by each target 
 | Patch | Baseline it was generated from | Rebuilt and shipped for | Service | Rendered surfaces |
 | --- | --- | --- | --- | --- |
 | `dsh-context-0.84.0-aa98b1231d5f.patch` | dsh-context 0.84.0, commit `aa98b1231d5f0f8e833391f198e65e14e73b3323` | 0.84.0, 0.84.1, 0.85.0, 0.85.1, 0.87.0 | `contextAgentCardBadges` | Shared AgentCard header used by the fleet view and context view/sidebar |
+| `dsh-context-0.94.1.patch` | dsh-context 0.94.1, commit `287da244d3ad48c76f2e111ceb250288a6ef7992` | 0.94.1 | `contextAgentCardBadges` | Same three surfaces; re-based because 0.88+ reordered imports and moved `AgentHeads` plumbing |
 | `dsh-better-sidebar-0.32.0.patch` | dsh-better-sidebar 0.32.0 published source payload | 0.32.0, 0.32.1 | `betterSidebarAgentCardBadges` | Tasks graph CardTop badge row and Tasks tree title row |
+| `dsh-better-sidebar-0.34.0.patch` | dsh-better-sidebar 0.34.0, commit `6a734742e4ba2d5d62ee76764496e1ac14440def` | 0.34.0 | `betterSidebarAgentCardBadges` | Same two surfaces; re-based for `src/client/tasks/` and `tasks-card.tsx` → `TasksCard.tsx` |
 
 Context source: <https://github.com/bowenliang123/dsh-context/tree/aa98b1231d5f0f8e833391f198e65e14e73b3323>. Its published package contains the minified Client artifact, so this patch targets the matching source checkout, not `lib/client.js`. The sidebar baseline is the source shipped in the installed 0.32.0 package.
 
@@ -108,6 +110,13 @@ node tools/card-patches.mjs rebuild --target dsh-context --version 0.85.0 --writ
 Exit code `2` means the patch needs adaptation: nothing was built, and the patched
 checkout is kept so the failing file can be inspected. Exit code `1` is any other
 refusal.
+
+**One patch per source shape.** `tools/card-patches/registry.mjs` lists the
+patches a target accepts and the version range each was written for. A rebuild
+picks the newest entry that claims the version, so re-basing for a new upstream
+never changes what an older release rebuilds with — and a version no patch
+claims is refused before anything is cloned, instead of fuzzing a patch written
+for another source layout into place.
 
 **Versions coexist.** The catalog is keyed by target *and* version, so rebuilding
 0.85.0 keeps 0.84.0 and 0.84.1 offered. The Integrations page classifies each row

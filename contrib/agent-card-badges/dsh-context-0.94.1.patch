@@ -1,0 +1,216 @@
+diff --git a/src/client/agent-card-badges.tsx b/src/client/agent-card-badges.tsx
+new file mode 100644
+index 0000000..68f6ff6
+--- /dev/null
++++ b/src/client/agent-card-badges.tsx
+@@ -0,0 +1,86 @@
++import { Component, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
++
++export type AgentCardBadgeComponent = ComponentType<{ sessionId: string }>
++
++export interface AgentCardBadgesService {
++  readonly version: 1
++  register(entry: { id: string; Component: AgentCardBadgeComponent }): () => void
++}
++
++type Entry = { id: string; Component: AgentCardBadgeComponent; revision: number }
++
++class BadgeBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
++  state = { failed: false }
++
++  static getDerivedStateFromError(): { failed: boolean } {
++    return { failed: true }
++  }
++
++  componentDidCatch(error: unknown): void {
++    console.error('[agent-card-badges] contribution failed', error)
++  }
++
++  render(): ReactNode {
++    return this.state.failed ? null : this.props.children
++  }
++}
++
++export function createAgentCardBadges(): {
++  service: AgentCardBadgesService
++  Badges: AgentCardBadgeComponent
++  dispose: () => void
++} {
++  let entries: readonly Entry[] = []
++  let revision = 0
++  let disposed = false
++  const listeners = new Set<() => void>()
++  const notify = (): void => { for (const listener of [...listeners]) listener() }
++  const getSnapshot = (): readonly Entry[] => entries
++  const subscribe = (listener: () => void): (() => void) => {
++    if (disposed) return () => {}
++    listeners.add(listener)
++    return () => { listeners.delete(listener) }
++  }
++  const service: AgentCardBadgesService = {
++    version: 1,
++    register(entry) {
++      if (disposed) throw new Error('Agent card badges service is disposed')
++      if (entry.id.trim() === '') throw new Error('Agent card badge id must not be empty')
++      if (entries.some(current => current.id === entry.id)) {
++        throw new Error(`Agent card badge already registered: ${entry.id}`)
++      }
++      const registered = { id: entry.id, Component: entry.Component, revision: ++revision }
++      entries = [...entries, registered]
++      notify()
++      return () => {
++        if (!entries.includes(registered)) return
++        entries = entries.filter(current => current !== registered)
++        notify()
++      }
++    },
++  }
++  function Badges({ sessionId }: { sessionId: string }): ReactNode {
++    const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
++    if (snapshot.length === 0) return null
++    return (
++      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, flex: '0 1 auto', minWidth: 0, maxWidth: 90, height: '1em', maxHeight: 16, overflow: 'hidden', whiteSpace: 'nowrap' }}>
++        {snapshot.map(entry => (
++          <BadgeBoundary key={`${entry.id}:${entry.revision}:${sessionId}`}>
++            <entry.Component sessionId={sessionId} />
++          </BadgeBoundary>
++        ))}
++      </span>
++    )
++  }
++  return {
++    service,
++    Badges,
++    dispose() {
++      if (disposed) return
++      disposed = true
++      entries = []
++      notify()
++      listeners.clear()
++    },
++  }
++}
+diff --git a/src/client/components/agentGraph.tsx b/src/client/components/agentGraph.tsx
+index 90fb2c0..bb0fd77 100644
+--- a/src/client/components/agentGraph.tsx
++++ b/src/client/components/agentGraph.tsx
+@@ -1,6 +1,7 @@
+ import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement } from 'react'
+ import { IconAgentPresetOutlineRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+ import { CATS } from '../categories'
++import type { AgentCardBadgeComponent } from '../agent-card-badges'
+ import { makeAgentHeads, type AgentHeads } from '../agentHeads'
+ import { billedTokensOf, displayCurrencyOf, formatCost, toCurrency, type CostCurrency } from '../cost'
+ import { avatarLabelsOf, avatarNameOf, type CommsAgent, type CommsRole } from '../commsModel'
+@@ -74,6 +75,7 @@ export function makeAgentGraph(
+   ctx: ClientCtx,
+   kit: ViewKit,
+   heads: AgentHeads = makeAgentHeads(),
++  AgentCardBadges?: AgentCardBadgeComponent,
+ ): (props: AgentGraphProps) => ReactElement | null {
+   const { t, fmt, catLabel } = kit
+ 
+@@ -324,6 +326,7 @@ export function makeAgentGraph(
+                     <AgentCard
+                       key={node.id}
+                       node={node}
++                      {...(AgentCardBadges === undefined ? {} : { AgentCardBadges })}
+                       x={point.x}
+                       y={point.y}
+                       width={layout.cardW}
+@@ -377,6 +380,7 @@ function fallbackLabel(byId: ReadonlyMap<string, AgentNode>): (id: string) => st
+ }
+ 
+ interface CardProps {
++  AgentCardBadges?: AgentCardBadgeComponent
+   node: AgentNode
+   x: number
+   y: number
+@@ -446,6 +450,7 @@ function AgentCard(props: CardProps): ReactElement {
+           : null}
+         <div className="lc-agent-label" title={props.memberName ?? node.label}>{props.memberName ?? node.label}</div>
+         {node.isCurrent ? <span className="lc-agents-badge lc-agent-self-badge">{props.t('agents.self')}</span> : null}
++        {props.AgentCardBadges === undefined ? null : <props.AgentCardBadges sessionId={node.id} />}
+       </div>
+       {props.memberName !== undefined ? <div className="lc-agent-duty" title={node.label}>{node.label}</div> : null}
+       <div className="lc-agent-metric">
+diff --git a/src/client/components/contextView.tsx b/src/client/components/contextView.tsx
+index ecea255..7076de6 100644
+--- a/src/client/components/contextView.tsx
++++ b/src/client/components/contextView.tsx
+@@ -27,6 +27,7 @@ import { agentSelfOf, providerModelLabelOf } from '../agentTree'
+ import { makeContextBrowser, type CatFocus } from './browser'
+ import { StepPick } from './browserPick'
+ import { makeAgentGraph } from './agentGraph'
++import type { AgentCardBadgeComponent } from '../agent-card-badges'
+ import { Donut } from './donut'
+ import { makeCurrentComposition } from './currentComposition'
+ import { EVENT_FILTERS, eventFilterLabelOf, makeEventList, type EventKindFilter } from './events'
+@@ -106,6 +107,7 @@ export function makeContextView(
+   kit: ViewKit,
+   settings: ContextSettings,
+   heads: AgentHeads,
++  AgentCardBadges?: AgentCardBadgeComponent,
+ ): (props: ContextViewProps) => ReactElement {
+   const { t, catLabel } = kit
+   const StackedBar = makeStackedBar(kit)
+@@ -126,7 +128,7 @@ export function makeContextView(
+   const DetailNote = makeDetailNote(kit)
+   const ContextBrowser = makeContextBrowser(kit, StackedBar, settings)
+   const Skeletons = makeCardSkeletons(kit)
+-  const AgentGraph = makeAgentGraph(ctx, kit, heads)
++  const AgentGraph = makeAgentGraph(ctx, kit, heads, AgentCardBadges)
+   const ErrorBoundary = makeErrorBoundary(t)
+ 
+   function ContextViewBody(props: ContextViewProps): ReactElement {
+diff --git a/src/client/components/fleetView.tsx b/src/client/components/fleetView.tsx
+index 0ee52a2..bc907e1 100644
+--- a/src/client/components/fleetView.tsx
++++ b/src/client/components/fleetView.tsx
+@@ -15,6 +15,7 @@ import { useContextSession } from '../sessionData'
+ import type { ViewKit } from '../viewkit'
+ import type { FleetDetail, FleetMemberInfo } from '../../shared/types'
+ import { makeAgentGraph } from './agentGraph'
++import type { AgentCardBadgeComponent } from '../agent-card-badges'
+ import { makeDetailNote } from './detailNote'
+ import { LoadingLane } from './skeleton'
+ import { IconChecklistOutlineRegular, IconQueueOutlineRegular, IconUsersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+@@ -28,10 +29,11 @@ export function makeFleetView(
+   ctx: ClientCtx,
+   kit: ViewKit,
+   heads: AgentHeads,
++  AgentCardBadges?: AgentCardBadgeComponent,
+ ): (props: SessionStandardProps) => ReactElement {
+   const { t } = kit
+   const UpgradeGate = makeUpgradeGate(kit)
+-  const AgentGraph = makeAgentGraph(ctx, kit, heads)
++  const AgentGraph = makeAgentGraph(ctx, kit, heads, AgentCardBadges)
+   const DetailNote = makeDetailNote(kit)
+   const ErrorBoundary = makeErrorBoundary(t)
+   const rich = makeRichText(kit)
+diff --git a/src/client/index.ts b/src/client/index.ts
+index fc2da5a..879ef1d 100644
+--- a/src/client/index.ts
++++ b/src/client/index.ts
+@@ -26,6 +26,7 @@ import { watchGate } from './toggleGate'
+ import { watchSidebarContextTab } from './sidebar'
+ import { watchDesktopFiles } from './dshFaces'
+ import { makeViewKit } from './viewkit'
++import { createAgentCardBadges } from './agent-card-badges'
+ 
+ import './styles/tailwind.css'
+ import './styles/base.css'
+@@ -92,8 +93,11 @@ function apply(ctx: ClientCtx): void {
+   watchHistoryFaces(ctx)
+   const settings = createContextSettings()
+   const heads = makeAgentHeads()
+-  const ContextView = makeContextView(ctx, kit, settings, heads)
+-  const FleetView = makeFleetView(ctx, kit, heads)
++  const badges = createAgentCardBadges()
++  ctx.provide('contextAgentCardBadges', badges.service)
++  ctx.effect(() => badges.dispose, 'dsh-context: agent card badges')
++  const ContextView = makeContextView(ctx, kit, settings, heads, badges.Badges)
++  const FleetView = makeFleetView(ctx, kit, heads, badges.Badges)
+ 
+   ctx.effect(() => watchPlacement(settings, {
+     tab: () => ctx.slots.inject('conversation.view', () => ctx.slots.register(

@@ -21,9 +21,10 @@ import {
 import { bundleProblems, missingSourceMarkers } from '../tools/card-patches/verify.mjs'
 import {
   CardPatchError, installShippedCardPatch, publishCardPatch, rebuildCardPatch,
-  revertShippedCardPatch, verifyShippedCardPatches,
+  markerProblemsOf, revertShippedCardPatch, verifyShippedCardPatches,
 } from '../tools/card-patches/pipeline.mjs'
 import { applySourcePatch } from '../tools/card-patches/patch.mjs'
+import { PIPELINE_TARGETS, patchForVersion, satisfies } from '../tools/card-patches/registry.mjs'
 
 const roots: string[] = []
 
@@ -118,6 +119,58 @@ describe('source markers', () => {
       'the patch did not create src/client/agent-card-badges.tsx',
     ])
   })
+
+  it('accepts either of two legitimate layouts, and names the closest one when neither holds', () => {
+    const root = scratch()
+    mkdirSync(join(root, 'src', 'client', 'tasks'), { recursive: true })
+    writeFileSync(join(root, 'src', 'client', 'tasks', 'TasksCard.tsx'), 'props.badges\n')
+    const markers = [{
+      oneOf: [
+        [{ path: 'src/client/tasks/TasksCard.tsx', text: ['props.badges'] }],
+        [{ path: 'src/client/tasks-card.tsx', text: ['props.badges'] }],
+      ],
+    }]
+    expect(markerProblemsOf(root, markers)).toEqual([])
+
+    const other = scratch()
+    writeFileSync(join(other, 'src-client-placeholder'), '')
+    const problems = markerProblemsOf(other, markers)
+    expect(problems.join(' ')).toContain('no supported source layout matched')
+  })
+})
+
+describe('source patch selection', () => {
+  it('compares versions including prereleases, so a release sorts above its prereleases', () => {
+    expect(satisfies('>=0.34.0 <0.35.0', '0.34.0')).toBe(true)
+    expect(satisfies('>=0.34.0 <0.35.0', '0.34.0-alpha.4')).toBe(false)
+    expect(satisfies('>=0.32.0 <0.34.0', '0.33.0')).toBe(true)
+    expect(satisfies('>=0.94.0 <0.95.0', '0.94.1')).toBe(true)
+    expect(satisfies('>=0.94.0 <0.95.0', '0.95.0')).toBe(false)
+    expect(() => satisfies('~1.2.3', '1.2.3')).toThrow(/unsupported version comparator/)
+  })
+
+  it('picks the newest patch that claims a version, and refuses a version no patch claims', () => {
+    const context = PIPELINE_TARGETS.find(target => target.id === 'dsh-context')!
+    // The pre-0.88 patch is the only one that reaches 0.87.x; the 0.94 baseline
+    // must not be fuzzed into a source shape it was never written for.
+    expect(patchForVersion(context, '0.87.2').baseline).toBe('0.84.0')
+    expect(patchForVersion(context, '0.94.1').baseline).toBe('0.94.1')
+    expect(() => patchForVersion(context, '0.99.0')).toThrow(/no source patch for 0\.99\.0/)
+
+    const sidebar = PIPELINE_TARGETS.find(target => target.id === 'dsh-better-sidebar')!
+    expect(patchForVersion(sidebar, '0.33.0').baseline).toBe('0.32.0')
+    expect(patchForVersion(sidebar, '0.34.0').baseline).toBe('0.34.0')
+  })
+
+  it('names every shipped patch file and confirms it exists', () => {
+    const root = join(import.meta.dirname, '..')
+    for (const target of PIPELINE_TARGETS) {
+      expect(target.patches.length, `${target.id} has no patch`).toBeGreaterThan(0)
+      for (const recipe of target.patches) {
+        expect(existsSync(join(root, recipe.file)), `${recipe.file} is missing`).toBe(true)
+      }
+    }
+  })
 })
 
 describe('bundle verification', () => {
@@ -207,7 +260,7 @@ describe('rebuild orchestration', () => {
       repository: 'https://github.com/example/fixture-plugin.git',
       tagPrefix: 'v',
       service: 'svc',
-      patch: 'contrib/change.patch',
+      patches: [{ file: 'contrib/change.patch', baseline: '1.2.3', versions: ['>=1.0.0 <2.0.0'] }],
       install: ['install', '--frozen-lockfile'],
       build: ['run', 'build'],
       artifact: 'lib/client.js',
@@ -317,6 +370,24 @@ describe('publishing', () => {
     expect(verifyShippedCardPatches(repoRoot).problems).toEqual([])
     rmSync(join(repoRoot, 'assets', 'card-patches', target.asset))
     expect(verifyShippedCardPatches(repoRoot).problems.join(' ')).toContain('is missing')
+  })
+
+  it('also covers the compiled baseline, which is not in the overlay', () => {
+    // A build with no overlay still offers the versions compiled into
+    // `src/card-patches.ts`. Verifying only the overlay would print "all rows
+    // ok" while never checking the two entries every build ships.
+    const { repoRoot, bundle, target } = shipped()
+    publishCardPatch({ repoRoot, entry: target, bundle })
+    const compiled = [{
+      id: 'dsh-context', packageName: 'dsh-context', version: '0.84.0',
+      asset: target.asset, service: 'svc', patchedSha256: target.patchedSha256,
+    }]
+    const rows = verifyShippedCardPatches(repoRoot, compiled)
+    expect(rows.problems).toEqual([])
+    expect(rows.rows.map(row => row.version)).toContain('0.84.0')
+    // A compiled entry naming a missing asset is a failure, not a skip.
+    const missing = [{ ...compiled[0]!, asset: 'absent.client.js.gz', version: '0.84.0' }]
+    expect(verifyShippedCardPatches(repoRoot, missing).problems.join(' ')).toContain('is missing')
   })
 })
 

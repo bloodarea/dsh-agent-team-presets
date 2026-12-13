@@ -22,6 +22,16 @@
       "patchedSha256": "66f1dce53f8afabf2fd56625b048908268813a8d611e445098355d7eae3c5258"
     },
     {
+      "id": "dsh-better-sidebar",
+      "packageName": "dsh-better-sidebar",
+      "version": "0.34.0",
+      "source": "omdsh-dev/DSH-better-sidebar@6a734742e4ba2d5d62ee76764496e1ac14440def",
+      "asset": "dsh-better-sidebar-0.34.0.client.js.gz",
+      "service": "betterSidebarAgentCardBadges",
+      "pristineSha256": "8d92c9ce97eb8591f2c607ab60abd6e03b4db95bb1ed5fd7b73ae023e4a81cfb",
+      "patchedSha256": "57dd3b61ce00512c62ff52f051fb71ef92cd8114c609e98344cc724dc0b8c7cf"
+    },
+    {
       "id": "dsh-context",
       "packageName": "dsh-context",
       "version": "0.84.1",
@@ -80,6 +90,16 @@
       "service": "contextAgentCardBadges",
       "pristineSha256": "190de8540154f8063795565ff171d7f08170f94de60d379727f09fd26c50c125",
       "patchedSha256": "a993fcaee9ede37f866a7edfda96a0f8dd7afdfdf944e7c2562ba686e6a3f5c4"
+    },
+    {
+      "id": "dsh-context",
+      "packageName": "dsh-context",
+      "version": "0.94.1",
+      "source": "bowenliang123/dsh-context@287da244d3ad48c76f2e111ceb250288a6ef7992",
+      "asset": "dsh-context-0.94.1.client.js.gz",
+      "service": "contextAgentCardBadges",
+      "pristineSha256": "21e64eb4d9e9068ae8e29096271046d4f880ff328284b30ba6fa93449b07dee3",
+      "patchedSha256": "99fb82443d5fff9564c1a93d2b8d5a26105945b1bc6fb957b5d7f9a46c25bc14"
     }
   ]
 }

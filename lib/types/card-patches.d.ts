@@ -109,7 +109,19 @@ export interface CardPatchEnvironment {
     /** Absolute directory holding the prebuilt replacements. */
     assetDirectory(): string;
 }
-/** The real environment: the running profile's packages and this plugin's directories. */
+/**
+ * The real environment, optionally bound to the profile the Host reports.
+ *
+ * Binding is what makes a non-`web` profile work: the Host publishes
+ * `profileContext.dir`, and without it this module can only fall back to
+ * launcher environment variables, which a GUI process does not necessarily
+ * carry. An unbound environment therefore refuses to resolve rather than
+ * guessing a profile and acting on the wrong one.
+ * @param profileDirectory - `profileContext.dir` from the running Host.
+ * @returns the environment every patch operation should use.
+ */
+export declare function cardPatchEnvironmentFor(profileDirectory?: string): CardPatchEnvironment;
+/** The environment with no bound profile: env variables, or nothing. */
 export declare const realCardPatchEnvironment: CardPatchEnvironment;
 /**
  * Classify one installed target without changing anything.

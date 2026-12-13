@@ -16,6 +16,7 @@ import { gunzipSync } from 'node:zlib'
 import { cloneUpstream, fetchPublishedBundle, gzipBundle, sha256, versionTag } from './acquire.mjs'
 import { mergeCatalogTargets, normalizeEntry, parseCatalogDocument, renderCatalogDocument } from './catalog.mjs'
 import { applySourcePatch } from './patch.mjs'
+import { patchForVersion } from './registry.mjs'
 import { runCommand } from './run.mjs'
 import { bundleProblems, describeEntry, missingSourceMarkers } from './verify.mjs'
 
@@ -61,6 +62,32 @@ function readMarkerSources(directory, markers) {
     if (existsSync(path)) files.set(marker.path, readFileSync(path, 'utf8'))
   }
   return files
+}
+
+/**
+ * Every unmet marker expectation, including `oneOf` groups.
+ *
+ * A plain marker list must all hold. A `oneOf` group is one alternative that
+ * must hold as a whole, which is how one recipe covers an upstream that moved
+ * files without weakening the check to "any single file survived".
+ * @param {string} directory - checkout root.
+ * @param {ReadonlyArray<{path?: string, text?: readonly string[], oneOf?: ReadonlyArray<ReadonlyArray<{path: string, text: readonly string[]}>>}>} markers - expectations.
+ * @returns {string[]} one message per unmet expectation.
+ */
+export function markerProblemsOf(directory, markers) {
+  const problems = []
+  const plain = []
+  for (const marker of markers) {
+    if (marker.oneOf === undefined) {
+      plain.push(marker)
+      continue
+    }
+    const attempts = marker.oneOf.map(group => missingSourceMarkers(readMarkerSources(directory, group), group))
+    const best = attempts.reduce((left, right) => (left.length <= right.length ? left : right))
+    if (best.length > 0) problems.push(`no supported source layout matched (${best.join('; ')})`)
+  }
+  problems.push(...missingSourceMarkers(readMarkerSources(directory, plain), plain))
+  return problems
 }
 
 /**
@@ -135,17 +162,23 @@ export async function rebuildCardPatch(options) {
   }
   verifyManifest(checkout.directory, target.packageName, version)
 
-  log('patch: applying the source change')
+  let recipe
+  try {
+    recipe = patchForVersion(target, version)
+  } catch (error) {
+    throw new CardPatchError('version', error instanceof Error ? error.message : String(error))
+  }
+  log(`patch: applying the source change (${recipe.file}, baseline ${recipe.baseline})`)
   const patch = await applyPatchFn({
     directory: checkout.directory,
-    patchFile: join(repoRoot, target.patch),
+    patchFile: join(repoRoot, recipe.file),
     allowFuzz,
     run,
   })
   for (const warning of patch.warnings) log(`patch: warning: ${warning}`)
   log(`patch: applied with ${patch.strategy}`)
 
-  const markerProblems = missingSourceMarkers(readMarkerSources(checkout.directory, target.markers), target.markers)
+  const markerProblems = markerProblemsOf(checkout.directory, target.markers)
   if (markerProblems.length > 0) {
     throw new CardPatchError('patch', 'the patch applied but the result does not contain the card-badge change', markerProblems)
   }
@@ -179,7 +212,7 @@ export async function rebuildCardPatch(options) {
   })
   log(`verify: ${describeEntry(entry)} (${bundle.length} bytes, ${(bundle.length / baseline.size * 100 - 100).toFixed(2)}% over published)`)
 
-  return { entry, bundle, patch, revision: checkout.revision, sourceDirectory: checkout.directory, target, baseline }
+  return { entry, bundle, patch, patchFile: recipe.file, revision: checkout.revision, sourceDirectory: checkout.directory, target, baseline }
 }
 
 /**
@@ -356,12 +389,24 @@ export function defaultProfileDirectory() {
  * @param {string} repoRoot - this repository's root.
  * @returns {{rows: Array<{id: string, version: string, ok: boolean, detail: string}>, problems: string[]}}
  */
-export function verifyShippedCardPatches(repoRoot) {
+export function verifyShippedCardPatches(repoRoot, compiledTargets = []) {
   const catalogPath = join(repoRoot, OVERLAY_FILE)
-  if (!existsSync(catalogPath)) {
-    return { rows: [], problems: [] }
-  }
-  const entries = parseCatalogDocument(readFileSync(catalogPath, 'utf8'))
+  const overlay = existsSync(catalogPath) ? parseCatalogDocument(readFileSync(catalogPath, 'utf8')) : []
+  // The compiled baseline is shipped too, and it is NOT in the overlay: those
+  // two entries live in `src/card-patches.ts`. Verifying only the overlay would
+  // report "all rows ok" while silently skipping the versions every build
+  // offers even with no overlay at all.
+  const seen = new Set(overlay.map(entry => `${entry.id}@${entry.version}`))
+  const entries = [
+    ...overlay,
+    ...compiledTargets
+      .filter(target => !seen.has(`${target.id}@${target.version}`))
+      .map(target => ({
+        id: target.id, packageName: target.packageName, version: target.version,
+        asset: target.asset, service: target.service, patchedSha256: target.patchedSha256,
+      })),
+  ]
+  if (entries.length === 0) return { rows: [], problems: [] }
   const rows = []
   const problems = []
   for (const entry of entries) {
