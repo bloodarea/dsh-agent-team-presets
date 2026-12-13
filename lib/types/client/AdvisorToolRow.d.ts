@@ -26,6 +26,43 @@
  */
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client';
 import type { TeamPresetsLocaleKey } from './locales.ts';
+/** The advisor's own answer, when the call carried one. */
+interface ConsultValue {
+    readonly status: string;
+    readonly advisor?: {
+        readonly name?: string | undefined;
+        readonly model?: string | undefined;
+        readonly provider?: string | undefined;
+        readonly thinkingEffort?: string | undefined;
+    };
+    readonly advice?: string;
+    readonly note?: string;
+    readonly usage?: {
+        readonly inputTokens?: number;
+        readonly outputTokens?: number;
+    };
+    readonly durationMs?: number;
+}
+/**
+ * The one-word state a reader needs on the collapsed row.
+ *
+ * The per-status wording (`timed out`, `context overflow`, `unavailable`, …) is
+ * precise but reads as an error dump in a transcript: a reader scanning the
+ * conversation only needs to know whether the consultation worked. The precise
+ * reason stays inside the card, where the reader has already decided to look.
+ *
+ * This reads `value.status` rather than the row's own `RowState`, because
+ * `RowState` is a styling classification — it maps every unlisted status to
+ * `warning` so the row can pick one icon — and `unavailable` therefore shares a
+ * state with `no-concerns`. Deriving the word from that would report a failed
+ * consultation as a success, which is exactly the contradiction a reader would
+ * hit between the row and the card.
+ * @param value - the settled call's value, absent while the call is still out.
+ * @param running - whether the call is still in flight.
+ * @param t - the row's translator.
+ * @returns the state word for the collapsed row.
+ */
+export declare function stateWord(value: ConsultValue | undefined, running: boolean, t: Translate): string;
 type Translate = (key: TeamPresetsLocaleKey) => string;
 /** Props of the registered row: the keyed toolview payload plus this plugin's locale seat. */
 export type AdvisorToolRowProps = ToolCallViewProps & {
@@ -41,6 +78,27 @@ export interface AdvisorRoute {
     readonly model: string;
     readonly effort?: string;
 }
+/**
+ * The effort levels a route may name, in escalation order.
+ *
+ * This is the Host's own set: a profile may declare any of these for a model,
+ * so the badge has to render every one of them rather than the handful a single
+ * provider happens to offer. `off` is a real level — a route that runs without
+ * reasoning — not an absent one, so it gets a badge like the rest.
+ */
+declare const EFFORT_ORDER: readonly ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+/** One effort level as the badge renders it. */
+export type EffortLevel = typeof EFFORT_ORDER[number];
+/**
+ * Map a stored effort to a level this badge can draw.
+ *
+ * The Host reports the effort as free text, so an unrecognised value must still
+ * render as something: it falls back to `high`, which is the middle of the
+ * scale rather than an extreme, so a wrong guess cannot read as "maximum".
+ * @param effort - the effort text from the route.
+ * @returns the level to draw, or undefined when the route names no effort.
+ */
+export declare function effortLevelOf(effort: string | undefined): EffortLevel | undefined;
 /**
  * Read the advisor's route from the consultation identity.
  *

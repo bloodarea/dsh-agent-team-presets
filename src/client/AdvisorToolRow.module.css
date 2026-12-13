@@ -103,6 +103,74 @@
   line-height: calc(24px + var(--dsh-content-font-delta, 0px));
 }
 
+.advisorName {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  color: var(--dsw-alias-label-secondary);
+}
+
+/*
+ * The route rides on the card header: `provider › model` in the mono face, so
+ * the model id reads as an identifier and the arrow says the model belongs to
+ * the provider rather than being another part of its name.
+ */
+.routeSpec {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--dsh-font-mono, var(--dsh-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace));
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.routeProvider {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dsw-alias-label-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.routeChevron {
+  flex: none;
+  color: var(--dsw-alias-label-dimmed);
+}
+
+.routeModel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+/* A hairline between the advisor name and the route, so the two read as
+ * separate facts rather than one long label. */
+.headerDivider {
+  flex: none;
+  width: 1px;
+  height: 12px;
+  background: var(--dsw-alias-border-l3);
+}
+
+/* Pushes the effort badge to the card header's trailing edge, which keeps it in
+ * one place whether or not the route is known. */
+.headerSpacer {
+  flex: 1 1 auto;
+  min-width: 8px;
+}
+
 /* An outcome that is not plain success: timeout, truncation, refusal. */
 .warnSummary {
   color: var(--dsw-alias-state-warn-label);
@@ -133,17 +201,19 @@
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
+  /* The label takes the leading edge; the route and the effort sit together at
+   * the trailing edge, so the two facts about the model read as one group
+   * instead of being spread across the header. */
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 8px 14px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-2);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 500;
-  line-height: 16px;
+  line-height: 18px;
   color: var(--dsw-alias-label-caption);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.01em;
 }
 
 .adviceHeaderTitle {
@@ -151,45 +221,67 @@
 }
 
 /*
- * The route badge names the model behind this advice. It stays in the header's
- * uppercase caption register but drops the letterspacing, because a model id is
- * an identifier, not a label: widening it makes `gpt-6.2-sol` harder to read.
+ * The effort badge carries a five-bar signal icon plus the level name.
+ *
+ * Escalation is drawn by the icon; the colour only says whether the route is
+ * cheap or expensive (see the two tiers below). The badge never wraps: it sits
+ * at the trailing edge of the card header, and letting `HIGH` fall under its
+ * icon would turn a two-word chip into a tall block that changes the header's
+ * height from one route to the next.
  */
-.routeBadge {
+.effortBadge {
+  flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  text-transform: none;
-  letter-spacing: normal;
+  gap: 5px;
+  padding: 3px 7px 3px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-sm);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
-.routeProvider,
-.routeModel,
-.routeEffort {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.routeProvider {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.routeModel {
-  color: var(--dsw-alias-label-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.routeEffort {
+.effortIcon {
+  display: block;
   flex: none;
-  padding: 0 5px;
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-interactive-bg-hover);
+  width: 15px;
+  height: 13px;
+}
+
+.effortLabel {
+  flex: none;
+}
+
+/*
+ * Two tiers, not seven colours.
+ *
+ * The badge answers one question — is this route cheap or expensive — and a
+ * seven-step rainbow answers it worse than two steps do: a reader has to learn
+ * the scale before the colour means anything, and the scale itself implies a
+ * precision the difference between `low` and `minimal` does not have. So the
+ * split is at `high`: below it the route is ordinary work and stays neutral,
+ * from it up the route spends real reasoning time and takes the warm accent.
+ * The five-bar icon still shows the exact level, which is the fine-grained part.
+ */
+.effortBadge[data-effort="off"],
+.effortBadge[data-effort="minimal"],
+.effortBadge[data-effort="low"],
+.effortBadge[data-effort="medium"] {
   color: var(--dsw-alias-label-tertiary);
-  font-size: 10px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-color: var(--dsw-alias-border-l2);
+}
+
+.effortBadge[data-effort="high"],
+.effortBadge[data-effort="xhigh"],
+.effortBadge[data-effort="max"] {
+  color: var(--dsw-alias-state-warn-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-color: var(--dsw-alias-state-warn-tertiary);
 }
 
 .adviceBody {

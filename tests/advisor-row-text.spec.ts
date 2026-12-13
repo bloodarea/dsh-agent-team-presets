@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { durationText, routeParts, secondsSince } from '../src/client/AdvisorToolRow.tsx'
+import { durationText, effortLevelOf, routeParts, secondsSince, stateWord } from '../src/client/AdvisorToolRow.tsx'
 import { zh } from '../src/client/locales.ts'
 
 /** Translate through the real Chinese dictionary, so a missing key fails here. */
@@ -62,5 +62,61 @@ describe('advisor route badge', () => {
     expect(routeParts(undefined)).toBeUndefined()
     expect(routeParts({})).toBeUndefined()
     expect(routeParts({ model: 'gpt-6.2-sol' })).toBeUndefined()
+  })
+})
+
+describe('advisor effort badge level', () => {
+  it('accepts every level the Host may declare', () => {
+    // A profile may name any of these for a model, so the badge must not drop
+    // the ones a single provider happens not to offer.
+    for (const level of ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const) {
+      expect(effortLevelOf(level)).toBe(level)
+    }
+  })
+
+  it('normalises case and surrounding space', () => {
+    expect(effortLevelOf('  HIGH ')).toBe('high')
+    expect(effortLevelOf('Max')).toBe('max')
+  })
+
+  it('falls back to the middle of the scale for an unknown value', () => {
+    // A wrong guess must not read as "maximum", so the fallback is the middle.
+    expect(effortLevelOf('turbo')).toBe('high')
+  })
+
+  it('reports no level when the route names none', () => {
+    expect(effortLevelOf(undefined)).toBeUndefined()
+    expect(effortLevelOf('')).toBeUndefined()
+    expect(effortLevelOf('   ')).toBeUndefined()
+  })
+})
+
+describe('advisor row state word', () => {
+  // The row and the card must never disagree: an `unavailable` consultation
+  // once reported "consulted" on the row while the card said it failed, because
+  // the row derived its word from the styling state, which maps every unlisted
+  // status to `warning` — the same state `no-concerns` gets.
+  const t = (key: string): string => key
+
+  it('reports a consultation that answered as a success', () => {
+    expect(stateWord({ status: 'ok' } as never, false, t as never)).toBe('advisorRow.stateOk')
+    expect(stateWord({ status: 'no-concerns' } as never, false, t as never)).toBe('advisorRow.stateOk')
+    // Truncated advice is still advice.
+    expect(stateWord({ status: 'truncated' } as never, false, t as never)).toBe('advisorRow.stateOk')
+  })
+
+  it('reports every status that produced no advice as a failure', () => {
+    for (const status of ['unavailable', 'disabled', 'rejected', 'timed-out', 'cancelled', 'context-overflow']) {
+      expect(stateWord({ status } as never, false, t as never)).toBe('advisorRow.stateFailed')
+    }
+  })
+
+  it('reports the call as running while it is out, whatever the stored value', () => {
+    expect(stateWord(undefined, true, t as never)).toBe('advisorRow.stateRunning')
+    expect(stateWord({ status: 'unavailable' } as never, true, t as never)).toBe('advisorRow.stateRunning')
+  })
+
+  it('reports a missing value as a failure once the call is over', () => {
+    expect(stateWord(undefined, false, t as never)).toBe('advisorRow.stateFailed')
   })
 })

@@ -87,9 +87,7 @@ export type TeamPresetsLocaleKey =
   | 'advisorRow.advisorFallback' | 'advisorRow.advice' | 'advisorRow.inspect'
   | 'advisorRow.waitingSlow' | 'advisorRow.elapsedSeconds' | 'advisorRow.elapsedMinutes'
   | 'advisorRow.elapsedMinutesSeconds'
-  | 'advisorRow.noConcerns' | 'advisorRow.truncated' | 'advisorRow.timedOut'
-  | 'advisorRow.cancelled' | 'advisorRow.contextOverflow' | 'advisorRow.unavailable'
-  | 'advisorRow.disabled' | 'advisorRow.rejected'
+  | 'advisorRow.stateOk' | 'advisorRow.stateRunning' | 'advisorRow.stateFailed'
   | 'advisorRow.copyCode' | 'advisorRow.copiedCode' | 'advisorRow.codeBlock'
   | 'advisorRow.wrapCode' | 'advisorRow.unwrapCode' | 'advisorRow.footnotes'
   // Card-patch integrations page copy.
@@ -451,14 +449,9 @@ export const en: Record<TeamPresetsLocaleKey, string> = {
   'advisorRow.elapsedSeconds': '{seconds}s',
   'advisorRow.elapsedMinutes': '{minutes}m',
   'advisorRow.elapsedMinutesSeconds': '{minutes}m {seconds}s',
-  'advisorRow.noConcerns': 'no concerns',
-  'advisorRow.truncated': 'advice truncated',
-  'advisorRow.timedOut': 'timed out',
-  'advisorRow.cancelled': 'cancelled',
-  'advisorRow.contextOverflow': 'context overflow',
-  'advisorRow.unavailable': 'unavailable',
-  'advisorRow.disabled': 'not enabled for this Session',
-  'advisorRow.rejected': 'rejected',
+  'advisorRow.stateOk': 'consulted',
+  'advisorRow.stateRunning': 'consulting',
+  'advisorRow.stateFailed': 'consult failed',
   'advisorRow.copyCode': 'Copy',
   'advisorRow.copiedCode': 'Copied',
   'advisorRow.codeBlock': 'Code',
@@ -911,14 +904,9 @@ export const zh: Record<TeamPresetsLocaleKey, string> = {
   'advisorRow.elapsedSeconds': '{seconds} 秒',
   'advisorRow.elapsedMinutes': '{minutes} 分',
   'advisorRow.elapsedMinutesSeconds': '{minutes} 分 {seconds} 秒',
-  'advisorRow.noConcerns': '无异议',
-  'advisorRow.truncated': '建议被截断',
-  'advisorRow.timedOut': '已超时',
-  'advisorRow.cancelled': '已取消',
-  'advisorRow.contextOverflow': '上下文超出',
-  'advisorRow.unavailable': '不可用',
-  'advisorRow.disabled': '本会话未开启',
-  'advisorRow.rejected': '已拒绝',
+  'advisorRow.stateOk': '咨询成功',
+  'advisorRow.stateRunning': '咨询中',
+  'advisorRow.stateFailed': '咨询失败',
   'advisorRow.copyCode': '复制',
   'advisorRow.copiedCode': '已复制',
   'advisorRow.codeBlock': '代码',

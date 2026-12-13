@@ -59,6 +59,40 @@ interface ConsultValue {
 /** Lifecycle derived solely from the durable call slice, so a replay matches. */
 type RowState = 'running' | 'ok' | 'warning' | 'error' | 'stopped'
 
+/**
+ * The one-word state a reader needs on the collapsed row.
+ *
+ * The per-status wording (`timed out`, `context overflow`, `unavailable`, …) is
+ * precise but reads as an error dump in a transcript: a reader scanning the
+ * conversation only needs to know whether the consultation worked. The precise
+ * reason stays inside the card, where the reader has already decided to look.
+ *
+ * This reads `value.status` rather than the row's own `RowState`, because
+ * `RowState` is a styling classification — it maps every unlisted status to
+ * `warning` so the row can pick one icon — and `unavailable` therefore shares a
+ * state with `no-concerns`. Deriving the word from that would report a failed
+ * consultation as a success, which is exactly the contradiction a reader would
+ * hit between the row and the card.
+ * @param value - the settled call's value, absent while the call is still out.
+ * @param running - whether the call is still in flight.
+ * @param t - the row's translator.
+ * @returns the state word for the collapsed row.
+ */
+export function stateWord(value: ConsultValue | undefined, running: boolean, t: Translate): string {
+  if (running) return t('advisorRow.stateRunning')
+  if (value === undefined) return t('advisorRow.stateFailed')
+  switch (value.status) {
+    // A consultation that answered is a success even when it had nothing to
+    // object to, or ran out of room before finishing: advice arrived.
+    case 'ok':
+    case 'no-concerns':
+    case 'truncated':
+      return t('advisorRow.stateOk')
+    default:
+      return t('advisorRow.stateFailed')
+  }
+}
+
 type Translate = (key: TeamPresetsLocaleKey) => string
 
 /** Props of the registered row: the keyed toolview payload plus this plugin's locale seat. */
@@ -187,6 +221,74 @@ export interface AdvisorRoute {
 }
 
 /**
+ * The effort levels a route may name, in escalation order.
+ *
+ * This is the Host's own set: a profile may declare any of these for a model,
+ * so the badge has to render every one of them rather than the handful a single
+ * provider happens to offer. `off` is a real level — a route that runs without
+ * reasoning — not an absent one, so it gets a badge like the rest.
+ */
+const EFFORT_ORDER = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+
+/** One effort level as the badge renders it. */
+export type EffortLevel = typeof EFFORT_ORDER[number]
+
+/**
+ * Map a stored effort to a level this badge can draw.
+ *
+ * The Host reports the effort as free text, so an unrecognised value must still
+ * render as something: it falls back to `high`, which is the middle of the
+ * scale rather than an extreme, so a wrong guess cannot read as "maximum".
+ * @param effort - the effort text from the route.
+ * @returns the level to draw, or undefined when the route names no effort.
+ */
+export function effortLevelOf(effort: string | undefined): EffortLevel | undefined {
+  if (effort === undefined) return undefined
+  const text = effort.trim().toLowerCase()
+  if (text === '') return undefined
+  const known = EFFORT_ORDER.find(level => level === text)
+  return known ?? 'high'
+}
+
+/** How many of the five bars an effort lights up. */
+const EFFORT_BARS: Record<EffortLevel, number> = {
+  off: 0, minimal: 1, low: 2, medium: 3, high: 4, xhigh: 5, max: 5,
+}
+
+/**
+ * The five-bar signal icon for one effort level.
+ *
+ * Bars light up left to right as the effort escalates, and `max` adds a spark
+ * because five lit bars alone cannot say "beyond the scale". The bars are drawn
+ * rather than typed as text so the badge keeps one width across levels: a
+ * label like `XHIGH` next to a wider icon would shift the header's right edge
+ * every time the route changed.
+ * @param level - the effort level to draw.
+ * @returns the icon element.
+ */
+function EffortIcon({ level }: { readonly level: EffortLevel }) {
+  const lit = EFFORT_BARS[level]
+  return (
+    <svg viewBox="0 0 16 14" fill="currentColor" aria-hidden="true" className={css.effortIcon}>
+      {level === 'max' ? (
+        <path d="M3.2 0.8L3.8 2.4L5.4 3L3.8 3.6L3.2 5.2L2.6 3.6L1 3L2.6 2.4Z" opacity="0.95" />
+      ) : null}
+      {[0, 1, 2, 3, 4].map(index => (
+        <rect
+          key={index}
+          x={1 + index * 3}
+          y={10 - index * 2}
+          width={2}
+          height={3 + index * 2}
+          rx={0.7}
+          opacity={index < lit ? 1 : 0.22}
+        />
+      ))}
+    </svg>
+  )
+}
+
+/**
  * Read the advisor's route from the consultation identity.
  *
  * The structured fields are authoritative: the Host reports provider, model,
@@ -232,23 +334,6 @@ function rowState(block: StartedToolCallViewProps['block'], value: ConsultValue 
     case 'cancelled': return 'stopped'
     case 'context-overflow': return 'warning'
     default: return 'warning'
-  }
-}
-
-/** The outcome word shown after the advisor name once the call has settled. */
-function outcomeLabel(value: ConsultValue | undefined, t: Translate): string | null {
-  if (value === undefined) return null
-  switch (value.status) {
-    case 'ok': return null
-    case 'no-concerns': return t('advisorRow.noConcerns')
-    case 'truncated': return t('advisorRow.truncated')
-    case 'timed-out': return t('advisorRow.timedOut')
-    case 'cancelled': return t('advisorRow.cancelled')
-    case 'context-overflow': return t('advisorRow.contextOverflow')
-    case 'unavailable': return t('advisorRow.unavailable')
-    case 'disabled': return t('advisorRow.disabled')
-    case 'rejected': return t('advisorRow.rejected')
-    default: return value.status
   }
 }
 
@@ -343,17 +428,15 @@ function SettledRow({ block, inspect, t }: Exclude<AdvisorToolRowProps, { phase:
   // rather than in the collapsed summary: it explains which model produced the
   // advice the reader is looking at.
   const route = routeParts(value?.advisor)
-  const outcome = outcomeLabel(value, t)
-  // While the call is in flight the summary is the wait itself: `start` means
-  // the arguments are known and the advisor is working, which can take minutes
-  // and is the whole reason this row exists.
-  const summary = running
-    ? (elapsed * 1000 >= SLOW_AFTER_MS
-        ? t('advisorRow.waitingSlow')
-          .replace('{elapsed}', durationText(elapsed, t))
-          .replace('{limit}', String(LIMIT_SECONDS / 60))
-        : durationText(elapsed, t))
-    : outcome ?? advisorName
+  const effort = effortLevelOf(route?.effort)
+  // While the call is out, the trailing slot shows the wait instead of a state
+  // word: "consulting" alone would leave the reader unable to tell a two-second
+  // answer from a two-minute one, which is the whole reason this row ticks.
+  const waitText = elapsed * 1000 >= SLOW_AFTER_MS
+    ? t('advisorRow.waitingSlow')
+      .replace('{elapsed}', durationText(elapsed, t))
+      .replace('{limit}', String(LIMIT_SECONDS / 60))
+    : durationText(elapsed, t)
   const toggleExpand = (): void => { setExpanded(current => !current) }
   const toggleFromKeyboard = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (!expandable || (event.key !== 'Enter' && event.key !== ' ')) return
@@ -375,28 +458,55 @@ function SettledRow({ block, inspect, t }: Exclude<AdvisorToolRowProps, { phase:
         <span className={css.leading}>{leadingFor(open, expandable, state)}</span>
         {running ? <span className={css.visuallyHidden}>{t('advisorRow.running')}</span> : null}
         {state === 'error' ? <span className={css.visuallyHidden}>{t('advisorRow.failed')}</span> : null}
+        {/*
+          The collapsed row stays three facts wide: the tool that ran, the
+          advisor that answered, and whether it worked. The route and the effort
+          belong to the card below, not here — a transcript of many consultations
+          should read as a list of what happened, and only the one the reader
+          opens needs to say which model produced it at what cost. The precise
+          failure reason also stays in the card; the row says only that it
+          failed, which is the part a reader scanning the list needs.
+        */}
         <TextShimmer active={running}>
           <span className={css.title}>{t('advisorRow.title')}</span>
         </TextShimmer>
         <span className={css.separator} aria-hidden />
-        <span className={`${css.summary}${state === 'warning' || state === 'error' || state === 'stopped' ? ` ${css.warnSummary}` : ''}`}>
-          {summary}
+        <span className={css.advisorName}>{advisorName}</span>
+        <span className={css.separator} aria-hidden />
+        <span className={`${css.summary}${state === 'error' || state === 'stopped' ? ` ${css.warnSummary}` : ''}`}>
+          {running ? waitText : stateWord(value, running, t)}
         </span>
       </div>
       {open ? (
         <div className={css.bodyWrap}>
           <section className={css.adviceCard} aria-label={t('advisorRow.advice')}>
             <div className={css.adviceHeader}>
-              <span className={css.adviceHeaderTitle}>{t('advisorRow.advice')}</span>
+              {/*
+                The header names the advisor that answered, not the tool that
+                called it: inside the card the reader already knows a
+                consultation happened, and what they are looking at is *this*
+                advisor's answer. The route follows a bar, then the effort.
+              */}
+              <span className={css.adviceHeaderTitle}>{advisorName}</span>
               {route !== undefined ? (
-                <span className={css.routeBadge} title={value?.advisor?.model}>
-                  <span className={css.routeProvider}>{route.provider}</span>
-                  <span className={css.routeModel}>{route.model}</span>
-                  {route.effort === undefined ? null : (
-                    <span className={css.routeEffort}>{route.effort}</span>
-                  )}
-                </span>
+                <>
+                  <span className={css.headerDivider} aria-hidden />
+                  <span className={css.routeSpec}>
+                    <span className={css.routeProvider}>{route.provider}</span>
+                    <span className={css.routeChevron} aria-hidden>›</span>
+                    <span className={css.routeModel}>{route.model}</span>
+                  </span>
+                </>
               ) : null}
+              {effort === undefined ? null : (
+                <>
+                  <span className={css.headerSpacer} aria-hidden />
+                  <span className={css.effortBadge} data-effort={effort}>
+                    <EffortIcon level={effort} />
+                    <span className={css.effortLabel}>{effort.toUpperCase()}</span>
+                  </span>
+                </>
+              )}
             </div>
             <div className={css.adviceBody}>
               <MarkdownText text={body ?? ''} labels={markdownLabels(t)} />
