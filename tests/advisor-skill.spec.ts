@@ -122,11 +122,30 @@ describe('advisor consultation skill content', () => {
     expect(ADVISOR_SKILL_CONTENT).toContain('默默忽略一条建议')
   })
 
-  it('explains how to put a question together', () => {
-    expect(ADVISOR_SKILL_CONTENT).toContain('清晰具体的问题')
-    expect(ADVISOR_SKILL_CONTENT).toContain('任务背景')
-    expect(ADVISOR_SKILL_CONTENT).toContain('已尝试的方案及结果')
-    expect(ADVISOR_SKILL_CONTENT).toContain('不要只提交一句缺少上下文的问题')
+  it('asks for the doubt itself and keeps the material in the transcript', () => {
+    // A question that restates the task, the plan and the constraints is a
+    // paraphrase, and the advisor reads the transcript itself. Making the
+    // caller write that paraphrase cost tokens and hid the real doubt behind
+    // the caller's own framing, which is what turned consultations into
+    // boilerplate.
+    expect(ADVISOR_SKILL_CONTENT).toContain('这个重试策略在并发下会不会重复提交')
+    expect(ADVISOR_SKILL_CONTENT).toContain('问题里放你的疑问，材料交给会话记录')
+    expect(ADVISOR_SKILL_CONTENT).toContain('有具体疑问时，一句话说明它')
+    expect(ADVISOR_SKILL_CONTENT).toContain('整体验收直接调用空参数就够')
+    expect(ADVISOR_SKILL_CONTENT).not.toContain('咨询时**必须**提供')
+  })
+
+  it('phrases the guidance positively instead of listing forbidden phrasings', () => {
+    // A list of "do not X" puts X in the prompt as a token sequence, and a
+    // model that has just read a list of bad phrasings has read those phrasings
+    // as prominently as the good ones. The guidance states what to write.
+    expect(ADVISOR_SKILL_CONTENT).not.toContain('不要复述任务背景')
+    expect(ADVISOR_SKILL_CONTENT).not.toContain('不要为了凑齐要素而扩写问题')
+  })
+
+  it('marks every parameter optional', () => {
+    expect(ADVISOR_SKILL_CONTENT).toContain('**三个参数全部可选。**')
+    expect(ADVISOR_SKILL_CONTENT).not.toMatch(/\| `question` \| 是 \|/)
   })
 
   it('names the tool and its parameters', () => {

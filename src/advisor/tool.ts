@@ -46,7 +46,7 @@ const STATUSES = [
   'rejected',
 ] as const
 
-const CONSULT_ADVISOR_DESCRIPTION = 'Ask an independent advisor model to review your work. This tool takes no required parameters: your entire conversation is forwarded automatically, including the task, every tool call and result, and what you have written in this turn. The advisor holds no tools — it cannot read files, run commands, or change anything — so it judges your work from that transcript alone. It runs on its own model route and returns advice as text; the decision to follow it stays with you. Consult it when a requirement is open to interpretation, when an approach is not converging, or before you declare the work done. It answers NO_CONCERNS when it finds nothing worth changing.'
+const CONSULT_ADVISOR_DESCRIPTION = 'Ask an independent advisor model to review your work. This tool takes no required parameters: your conversation so far is forwarded automatically — the task, tool calls and results, and what you have written in this turn — up to the advisor\'s context budget, so very early messages may be trimmed and a marker shows where. The advisor holds no tools — it cannot read files, run commands, or change anything — so it judges your work from that transcript alone. It runs on its own model route and returns advice as text; the decision to follow it stays with you. Consult it when a requirement is open to interpretation, when an approach is not converging, or before you declare the work done. It answers NO_CONCERNS when it finds nothing worth changing.'
 
 /**
  * The question asked when the caller supplies none.
