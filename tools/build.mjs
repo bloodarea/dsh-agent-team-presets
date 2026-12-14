@@ -273,7 +273,7 @@ await withBuildWorkspace(stageRoot, async (stage) => {
   }
   // The Client bundle is ONE file, and that is a loader constraint rather than a
   // size preference. Code splitting was measured and rejected: see
-  // docs/developer/client-bundle-size.md, which records the reproduction.
+  // docs/en/developer/client-bundle-size.md, which records the reproduction.
   //
   // In short: when a module is reachable from both the entry and a dynamic
   // chunk, rolldown emits it as a shared sibling chunk and links it from the

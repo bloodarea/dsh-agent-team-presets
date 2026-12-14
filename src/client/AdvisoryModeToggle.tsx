@@ -80,7 +80,7 @@ export function AdvisoryModeToggle(props: AdvisoryModeToggleProps) {
       className={css.summary}
       data-model-menu-pane={ADVISORY_PANE_KEY}
       disabled={unavailable}
-      onClick={() => { openPane({ key: ADVISORY_PANE_KEY, title: t('advisoryLabel') }) }}
+      onClick={() => { openPane({ key: ADVISORY_PANE_KEY, title: t('advisoryEnableLabel') }) }}
     >
       <span className={css.summaryLabel}>{t('advisoryLabel')}</span>
       <span className={css.state}>{t(enabled ? 'advisoryOn' : 'advisoryOff')}</span>
@@ -129,12 +129,12 @@ export function AdvisoryModePane(props: AdvisoryModePaneProps) {
   return (
     <div className={css.pane}>
       <div className={css.row}>
-        <span className={css.label}>{t('advisoryLabel')}</span>
+        <span className={css.label}>{t('advisoryEnableLabel')}</span>
         <Switch
           className={css.toggle}
           checked={enabled}
           disabled={gateDisabled}
-          label={t('advisoryLabel')}
+          label={t('advisoryEnableLabel')}
           onChange={change}
           autoFocus
         />

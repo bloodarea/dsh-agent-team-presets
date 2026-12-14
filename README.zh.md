@@ -13,7 +13,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/bloodarea/dsh-agent-team-presets?style=flat-square" alt="许可证：MIT"></a>
 </p>
 
-*横幅为概念示意；插件界面在[新手必读](docs/guide/getting-started.zh.md)里逐屏讲解；队长使用当前会话选择的模型。*
+*横幅为概念示意；插件界面在[新手必读](docs/zh/guide/getting-started.md)里逐屏讲解；队长使用当前会话选择的模型。*
 
 <a id="project-introduction"></a>
 ## 这是什么？
@@ -25,8 +25,6 @@
 - 队长使用当前会话选择的模型，并拥有独立的角色描述、系统提示词和工具策略。
 - 每个成员可分别配置提供商、模型、推理强度、系统提示词、工具策略与专属 Team Skill。
 - 队长通过 `spawn_team_member` 召唤成员；消息投递、执行与生命周期由 Harness 的 subagent 运行时提供。
-
-本项目是社区插件，不是 Harness 随附的 `@deepseek-ai/dsh-experimental-agent-team-presets` 开发包。
 
 <a id="why-this-plugin"></a>
 ## 为什么需要这个插件？
@@ -49,13 +47,16 @@ DeepSeek Harness 本身已提供多智能体协作的 Agent Teams；在本插件
 - **按成员配置模型路由：** 为单个角色指定模型与推理强度，不改变队长的模型。
 - **与单个成员对话：** 在输入区选中某个成员，即把该成员的角色卡、工具策略、团队技能与模型路由注入当前会话。
 - **独立工具策略：** 队长与每个成员各自可选「所有工具」或自定义白名单。
-- **十一个内置预设、两大系列：** 四个研发规模团队与七个工作模式团队，见[内置团队](docs/builtin-teams.zh.md)。
+- **十一个内置预设、两大系列：** 四个研发规模团队与七个工作模式团队，见[内置团队](docs/zh/builtin-teams.md)。
 - **展示元数据、本地分类与搜索：** 每个团队可配置简介、标签、适用场景、推荐任务与备注——仅用于界面展示，绝不注入运行时上下文。
 - **私有团队技能库：** 支持导入技能文件夹或 ZIP 包，存放在插件专属目录（`~/.dsh/agent-team-presets/team-skills`），与宿主全局技能隔离。
 - **按角色隔离技能：** 成员页的三列分配网格把技能绑定到具体角色；被分配的技能**只在该 Agent 作用域内**注册。
-- **十四个随包团队技能：** 工作流型、交付型、方法型三类，默认绑定到内置团队各角色，支持本地副本与一键恢复；见[内置团队技能](docs/builtin-team-skills.zh.md)。
+- **十四个随包团队技能：** 工作流型、交付型、方法型三类，默认绑定到内置团队各角色，支持本地副本与一键恢复；见[内置团队技能](docs/zh/builtin-team-skills.md)。
 - **删除守护与依赖检查：** 仍被角色绑定、正被运行中成员使用、或被其它技能依赖时不允许删除；声明的 CLI 可执行文件会对宿主 `PATH` 校验。
-- **面向智能体的工具：** `get_team_preset`、`update_team_preset`、`list_team_skills`、`assign_team_skill`、`unassign_team_skill`、`remove_team_skill`。
+- **顾问团队咨询：** 在部署与单个会话两层开关下启用第二意见模型，可按需调用或由 Runtime 定期审阅；路由、介入方式、对话行与预算见[顾问咨询](docs/zh/guide/advisor.md)。
+- **团队看门狗：** 对成员失败分类并检测空闲等待，不调用模型就把恢复建议与预算状态发给队长，见[团队看门狗](docs/zh/guide/watchdog.md)。
+- **沿用上次团队配置：** 在**全局配置**中开启后，新会话带出最近一次使用的协作开关与团队（或单独对话成员）选择。
+- **面向智能体的工具：** `get_team_preset`、`update_team_preset`、`spawn_team_member`，五个团队技能工具（`list_team_skills`、`assign_team_skill`、`unassign_team_skill`、`remove_team_skill`、`set_team_skill_dependencies`），以及开启顾问咨询后注册的 `consult_advisor`。
 - **子代理卡片标签：** 在支持的目标插件里，为团队创建的子代理卡片打上「预设」标签。
 - **状态与主题适配：** 查看团队是空闲、忙碌还是待更新，并适配浅色/深色模式。
 
@@ -64,12 +65,12 @@ DeepSeek Harness 本身已提供多智能体协作的 Agent Teams；在本插件
 
 ### 环境要求
 
-- **DeepSeek Harness `>=0.2.2-rc.5 <0.4.0`。** 本次实测版本为 **`0.3.0-rc.1`**；0.2.2-rc.4 及更旧版本会被拒绝。插件管理器按 [package.json](<package.json>) 的 `engines.dsh` 判定兼容性。
+- **DeepSeek Harness `>=0.3.0-rc.1 <0.4.0`。** 本次实测版本为 **`0.3.0-rc.1`**；更旧的宿主会被拒绝。插件管理器按 [package.json](<package.json>) 的 `engines.dsh` 判定兼容性。
 - **具备 Settings 与所需客户端服务的 Web 或 Desktop profile**：Web GUI 通常为 `web`，Desktop 通常为 `desktop`。
 - **成员执行所需的持久存储与支持恢复执行的子智能体后端**；默认后端名为 `spawn` 和 `fork`。
-- 自定义工具白名单有自己的执行模型，见[工具权限与安全](docs/reference/tools-and-permissions.zh.md)。
+- 自定义工具白名单有自己的执行模型，见[工具权限与安全](docs/zh/reference/tools-and-permissions.md)。
 
-插件版本（`0.4.1`）和 Harness 版本（如 `0.3.0-rc.1`）是不同的版本线。
+插件版本（`0.4.2`）和 Harness 版本（如 `0.3.0-rc.1`）是不同的版本线。
 
 ### 安装
 
@@ -89,35 +90,37 @@ dsh-agent-team-presets
 dsh plugin --profile <profile> add dsh-agent-team-presets
 ```
 
-GitHub 浮动安装、可复现的固定版本、安装源选择与安装说明都在[安装与升级](docs/guide/install.zh.md)。
+GitHub 浮动安装、可复现的固定版本、安装源选择与安装说明都在[安装与升级](docs/zh/guide/install.md)。
 
 ### 确认安装
 
-打开 **设置 → 智能体团队预设**，确认插件详情显示刚安装的版本号，且组件处于运行中状态。升级、备份，以及「不要重复声明 loader 条目」的规则见[安装与升级](docs/guide/install.zh.md)。
+打开 **设置 → 智能体团队预设**，确认插件详情显示刚安装的版本号，且组件处于运行中状态。升级、备份，以及「不要重复声明 loader 条目」的规则见[安装与升级](docs/zh/guide/install.md)。
 
 <a id="documentation"></a>
 ## 文档
 
-README 是入口。下面每份文档都随包发布，只有图文走查是仓库专属——它引用的截图不在发布包里。
+README 是入口。下面每份文档都随包发布，并包含它引用的截图。
 
 | 想了解 | 读 |
 |---|---|
-| 逐屏安装并用起来 | [新手必读](docs/guide/getting-started.zh.md) —— 图文教程 |
-| 选择安装渠道、固定版本、安全升级 | [安装与升级](docs/guide/install.zh.md) |
-| 配置团队、成员、展示元数据与分类 | [使用团队](docs/guide/using-teams.zh.md) |
-| 私有团队技能库与预设分享 | [私有团队技能](docs/guide/team-skills.zh.md) |
-| 打开子代理卡片标签 | [集成](docs/guide/integrations.zh.md) |
-| 面向智能体的工具、工具策略与安全边界 | [工具权限与安全](docs/reference/tools-and-permissions.zh.md) |
-| 排查团队、成员或安装问题 | [排障](docs/reference/troubleshooting.zh.md) |
-| 参与插件本身的开发 | [架构与开发](docs/developer/architecture.zh.md) |
-| 十一个内置团队与角色 | [内置团队](docs/builtin-teams.zh.md) |
-| 十四个随包团队技能与绑定关系 | [内置团队技能](docs/builtin-team-skills.zh.md) |
-| 浏览全部文档 | [文档索引](docs/index.zh.md) |
+| 逐屏安装并用起来 | [新手必读](docs/zh/guide/getting-started.md) —— 图文教程 |
+| 选择安装渠道、固定版本、安全升级 | [安装与升级](docs/zh/guide/install.md) |
+| 配置团队、成员、展示元数据与分类 | [使用团队](docs/zh/guide/using-teams.md) |
+| 私有团队技能库与预设分享 | [私有团队技能](docs/zh/guide/team-skills.md) |
+| 打开子代理卡片标签 | [集成](docs/zh/guide/integrations.md) |
+| 配置第二意见，或判断什么时候值得咨询 | [顾问咨询](docs/zh/guide/advisor.md) |
+| 了解看门狗会报告什么、又从不做什么 | [团队看门狗](docs/zh/guide/watchdog.md) |
+| 面向智能体的工具、工具策略与安全边界 | [工具权限与安全](docs/zh/reference/tools-and-permissions.md) |
+| 排查团队、成员或安装问题 | [排障](docs/zh/reference/troubleshooting.md) |
+| 参与插件本身的开发 | [架构与开发](docs/zh/developer/architecture.md) |
+| 十一个内置团队与角色 | [内置团队](docs/zh/builtin-teams.md) |
+| 十四个随包团队技能与绑定关系 | [内置团队技能](docs/zh/builtin-team-skills.md) |
+| 浏览全部文档 | [文档索引](docs/zh/index.md) |
 
 <a id="development"></a>
 ## 开发与贡献
 
-源码开发需要一个兼容且已安装依赖的 [Harness 检出](https://github.com/deepseek-ai/deepseek-harness)，并先用其 `build:lib:host` 流水线生成 Host 类型与 Typert Remote 产物。完整命令、源码导航与架构说明见[架构与开发](docs/developer/architecture.zh.md)。
+源码开发需要一个兼容且已安装依赖的 [Harness 检出](https://github.com/deepseek-ai/deepseek-harness)，并先用其 `build:lib:host` 流水线生成 Host 类型与 Typert Remote 产物。完整命令、源码导航与架构说明见[架构与开发](docs/zh/developer/architecture.md)。
 
 问题反馈与 PR 欢迎提交到 [GitHub Issues](https://github.com/bloodarea/dsh-agent-team-presets/issues) 与 [Pull requests](https://github.com/bloodarea/dsh-agent-team-presets/pulls)。
 
@@ -126,7 +129,7 @@ README 是入口。下面每份文档都随包发布，只有图文走查是仓�
 <a id="release-notes"></a>
 ## 发布说明
 
-最新标签版本 **v0.4.1** 让顾问能看到工具结果里的图片。只要工具结果携带 `image` 内容块，它就会随咨询请求发给顾问，转写也不再静默丢弃非文本块：图片保留带编号的占位符，文件只保留元数据，不认识的块类型留下 `<unsupported-block>` 标记。单次咨询最多转发最新 8 张不同图片、总量 16 MiB，重复附件只发一次，未转发的数量写进占位符；`offloaded` 的图片标明未转发，4,000 字符的工具结果上限现在只计文本，长 JSON 被截断时不会连带藏掉旁边的图片占位符。顾问提示词与指南也改为说明图片来自用户或工具结果。首页的需求徽标与声明的 Harness 支持范围同步修正为 `>=0.2.2-rc.5 <0.4.0`、实测 `0.3.0-rc.1`，与 `package.json` 一致。完整记录与产物见 [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) 页面。
+最新标签版本 **v0.4.2** 收紧了宿主要求：插件现在只声明并在实际验证过的 DeepSeek Harness `>=0.3.0-rc.1 <0.4.0` 上加载，`@deepseek-ai/*` peer 范围也同步收紧到同一区间，并补上了 `lib/index.js` 直接使用的 `@deepseek-ai/dsh-error` 的 peer 声明。旧宿主（例如其 `@deepseek-ai/dsh-tools` 还缺少 `NativeToolRegistry` 导出的版本）现在会在安装与兼容检查阶段被拒绝，而不是装好后在模块加载时因缺导出失败。英文与中文文档现在分别存放在 `docs/en/` 与 `docs/zh/`，随包发布并带截图，补全了顾问与团队看门狗等过时描述与当前设置项名称；顾问入口统一叫「顾问团队咨询」，进入后的每会话开关叫「开启顾问团队咨询」（英文为 **Advisor team consultation** / **Enable advisor team consultation**）。完整记录与产物见 [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) 页面。
 
 <a id="further-exploration"></a>
 ## 相关资源

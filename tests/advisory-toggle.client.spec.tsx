@@ -64,7 +64,7 @@ function mount(initial = state(), overrides: Partial<AdvisoryModeToggleProps> = 
 it('preserves the Host-confirmed current-session gate and keeps the pane open across a write', async () => {
   const { host, render, props } = mount()
   const toggle = host.querySelector<HTMLButtonElement>('[role="switch"]')!
-  expect(toggle.getAttribute('aria-label')).toBe(zh.advisoryLabel)
+  expect(toggle.getAttribute('aria-label')).toBe(zh.advisoryEnableLabel)
   expect(toggle.getAttribute('aria-checked')).toBe('false')
   // The pane ends at the description: the official Agent-teamwork pane has no
   // trailing affordance, and a second glyph after the sentence read as a
@@ -113,7 +113,7 @@ it('renders the summary row as a menu item that opens its pane and never toggles
   expect(row.querySelector(`[class*="state"]`)!.textContent).toBe(zh.advisoryOff)
   act(() => { row.click() })
   // The row navigates; it is not a switch, so it must not write the gate.
-  expect(props.openPane).toHaveBeenCalledExactlyOnceWith({ key: ADVISORY_PANE_KEY, title: zh.advisoryLabel })
+  expect(props.openPane).toHaveBeenCalledExactlyOnceWith({ key: ADVISORY_PANE_KEY, title: zh.advisoryEnableLabel })
   expect(props.requestAdvisoryEnabled).not.toHaveBeenCalled()
   expect(rowHost.querySelector('[role="switch"]')).toBeNull()
   act(() => { rowRoot.unmount() })

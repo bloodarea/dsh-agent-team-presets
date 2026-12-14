@@ -13,7 +13,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/bloodarea/dsh-agent-team-presets?style=flat-square" alt="License: MIT"></a>
 </p>
 
-*Concept illustration. The plugin interface is documented screen by screen in [Getting started](docs/guide/getting-started.md); the captain uses the conversation's selected model.*
+*Concept illustration. The plugin interface is documented screen by screen in [Getting started](docs/en/guide/getting-started.md); the captain uses the conversation's selected model.*
 
 <a id="project-introduction"></a>
 ## What Is This?
@@ -25,8 +25,6 @@ A Team contains a **captain** and any number of **member roles**:
 - The captain uses the conversation's selected model, with its own role description, system prompt, and tool policy.
 - Each member can have an independent provider, model, reasoning effort, system prompt, tool policy, and assigned Team Skills.
 - The captain summons members through `spawn_team_member`; the Harness subagent runtime provides messaging, execution, and lifecycle.
-
-This is a community plugin, not the Harness's bundled `@deepseek-ai/dsh-experimental-agent-team-presets` development package.
 
 <a id="why-this-plugin"></a>
 ## Why this plugin?
@@ -49,13 +47,16 @@ DeepSeek Harness already ships Agent Teams with multi-agent collaboration. In th
 - **Per-member model routes:** assign models and reasoning effort to individual roles without changing the captain's model.
 - **Individual member chat:** select one member in the composer to inject that member's role card, tool policy, Team Skills, and model route into the current Session.
 - **Independent tool policies:** all tools or a custom allow-list for the captain and each member.
-- **Eleven built-in presets across two series:** four development-scale Teams and seven work-mode Teams; see [Built-in Teams](docs/builtin-teams.md).
+- **Eleven built-in presets across two series:** four development-scale Teams and seven work-mode Teams; see [Built-in Teams](docs/en/builtin-teams.md).
 - **Display metadata, local categories, and search:** summary, tags, use cases, quick prompts, and notes per Team — presentation only, never injected into the runtime context.
 - **Private Team Skill library:** import skill folders or ZIP archives into a plugin-owned store (`~/.dsh/agent-team-presets/team-skills`), isolated from global host skills.
 - **Per-agent skill isolation:** a 3-column assignment grid binds skills to specific roles; assigned skills are registered **strictly in that Agent's scope**.
-- **Ten shipped Team Skills:** workflow, delivery, and method skills pre-bound to the built-in Teams, with editable local overrides and one-click restore; see [Built-in Team Skills](docs/builtin-team-skills.md).
+- **Fourteen shipped Team Skills:** workflow, delivery, and method skills pre-bound to the built-in Teams, with editable local overrides and one-click restore; see [Built-in Team Skills](docs/en/builtin-team-skills.md).
 - **Guarded deletion and dependency checks:** a skill still bound to a role, in use by a running member, or required as a dependency cannot be deleted; declared CLI executables are checked against the host `PATH`.
-- **Agent-facing tools:** `get_team_preset`, `update_team_preset`, `list_team_skills`, `assign_team_skill`, `unassign_team_skill`, `remove_team_skill`.
+- **Advisor team consultation:** enable a second-model advisor for the deployment and per Session, then consult it on demand or let periodic Runtime reviews run; its route, intervention mode, transcript row, and budgets are described in [Advisor consultation](docs/en/guide/advisor.md).
+- **Team Watchdog:** classify failed members and detect idle waits, sending the captain recovery guidance and budget status without calling a model; see [Team Watchdog](docs/en/guide/watchdog.md).
+- **Reuse the last Team choice:** when enabled in **Global settings**, a new Session starts with the last collaboration switch and Team (or member) selection.
+- **Agent-facing tools:** `get_team_preset`, `update_team_preset`, `spawn_team_member`, the five Team Skill tools (`list_team_skills`, `assign_team_skill`, `unassign_team_skill`, `remove_team_skill`, `set_team_skill_dependencies`), and `consult_advisor` when advisory consultation is enabled.
 - **Subagent card badges:** tag the subagents a Team created on the Fleet and Tasks cards of supported targets.
 - **Live state and theme integration:** see whether a Team is idle, busy, or awaiting an update, with light and dark mode support.
 
@@ -64,12 +65,12 @@ DeepSeek Harness already ships Agent Teams with multi-agent collaboration. In th
 
 ### Requirements
 
-- **DeepSeek Harness `>=0.2.2-rc.5 <0.4.0`.** Verified against **`0.3.0-rc.1`**; 0.2.2-rc.4 and older are refused. The plugin manager enforces `engines.dsh` from [package.json](<package.json>).
+- **DeepSeek Harness `>=0.3.0-rc.1 <0.4.0`.** Verified against **`0.3.0-rc.1`**; earlier Hosts are refused. The plugin manager enforces `engines.dsh` from [package.json](<package.json>).
 - **A Web or Desktop profile with Settings and the required client services** — typically `web` for the Web GUI or `desktop` for Desktop.
 - **Durable storage and a continuable subagent backend** for member execution; the default backend names are `spawn` and `fork`.
-- Custom tool allow-lists have their own execution model; see [Tools and permissions](docs/reference/tools-and-permissions.md).
+- Custom tool allow-lists have their own execution model; see [Tools and permissions](docs/en/reference/tools-and-permissions.md).
 
-The plugin version (`0.4.1`) and the Harness version (`0.3.0-rc.1`, for example) are separate version lines.
+The plugin version (`0.4.2`) and the Harness version (`0.3.0-rc.1`, for example) are separate version lines.
 
 ### Install
 
@@ -89,35 +90,37 @@ Or install it from the CLI:
 dsh plugin --profile <profile> add dsh-agent-team-presets
 ```
 
-Floating GitHub installs, reproducible pins, registry choice, and the install notes are covered in [Install and upgrade](docs/guide/install.md).
+Floating GitHub installs, reproducible pins, registry choice, and the install notes are covered in [Install and upgrade](docs/en/guide/install.md).
 
 ### Verify
 
-Open **Settings → Agent team presets** and confirm the plugin reports the version you just installed and a running component. Upgrades, backups, and the "do not add a second loader declaration" rule are in [Install and upgrade](docs/guide/install.md).
+Open **Settings → Agent team presets** and confirm the plugin reports the version you just installed and a running component. Upgrades, backups, and the "do not add a second loader declaration" rule are in [Install and upgrade](docs/en/guide/install.md).
 
 <a id="documentation"></a>
 ## Documentation
 
-The README is the entry point. Every document below ships with the package except the illustrated walkthrough, which is repository-only because it references screenshots the tarball does not carry.
+The README is the entry point. Every document below ships with the package, together with the screenshots it references.
 
 | If you want to | Read |
 |---|---|
-| Install the plugin and see it work, screen by screen | [Getting started](docs/guide/getting-started.md) — the illustrated walkthrough |
-| Choose an install channel, pin a version, upgrade safely | [Install and upgrade](docs/guide/install.md) |
-| Configure a Team, its members, metadata, and categories | [Using Teams](docs/guide/using-teams.md) |
-| Understand the private Team Skill library and preset sharing | [Private Team Skills](docs/guide/team-skills.md) |
-| Add the subagent card badges | [Integrations](docs/guide/integrations.md) |
-| Review agent-facing tools, tool policies, and security boundaries | [Tools and permissions](docs/reference/tools-and-permissions.md) |
-| Diagnose a Team, member, or install problem | [Troubleshooting](docs/reference/troubleshooting.md) |
-| Work on the plugin itself | [Architecture and development](docs/developer/architecture.md) |
-| See the eleven built-in Teams and their roles | [Built-in Teams](docs/builtin-teams.md) |
-| See the fourteen shipped Team Skills and their bindings | [Built-in Team Skills](docs/builtin-team-skills.md) |
-| Browse every document | [Documentation index](docs/index.md) |
+| Install the plugin and see it work, screen by screen | [Getting started](docs/en/guide/getting-started.md) — the illustrated walkthrough |
+| Choose an install channel, pin a version, upgrade safely | [Install and upgrade](docs/en/guide/install.md) |
+| Configure a Team, its members, metadata, and categories | [Using Teams](docs/en/guide/using-teams.md) |
+| Understand the private Team Skill library and preset sharing | [Private Team Skills](docs/en/guide/team-skills.md) |
+| Add the subagent card badges | [Integrations](docs/en/guide/integrations.md) |
+| Set up a second opinion, or understand when consultation is worth it | [Advisor consultation](docs/en/guide/advisor.md) |
+| Understand what the Watchdog reports and what it never does | [Team Watchdog](docs/en/guide/watchdog.md) |
+| Review agent-facing tools, tool policies, and security boundaries | [Tools and permissions](docs/en/reference/tools-and-permissions.md) |
+| Diagnose a Team, member, or install problem | [Troubleshooting](docs/en/reference/troubleshooting.md) |
+| Work on the plugin itself | [Architecture and development](docs/en/developer/architecture.md) |
+| See the eleven built-in Teams and their roles | [Built-in Teams](docs/en/builtin-teams.md) |
+| See the fourteen shipped Team Skills and their bindings | [Built-in Team Skills](docs/en/builtin-team-skills.md) |
+| Browse every document | [Documentation index](docs/en/index.md) |
 
 <a id="development"></a>
 ## Development and contributing
 
-Source development requires a compatible, dependency-installed [Harness checkout](https://github.com/deepseek-ai/deepseek-harness) with its Host types and generated Typert Remote artifacts built first (the Harness `build:lib:host` pipeline provides them). The command set, source map, and architecture are in [Architecture and development](docs/developer/architecture.md).
+Source development requires a compatible, dependency-installed [Harness checkout](https://github.com/deepseek-ai/deepseek-harness) with its Host types and generated Typert Remote artifacts built first (the Harness `build:lib:host` pipeline provides them). The command set, source map, and architecture are in [Architecture and development](docs/en/developer/architecture.md).
 
 Bug reports and pull requests are welcome at [GitHub Issues](https://github.com/bloodarea/dsh-agent-team-presets/issues) and [Pull requests](https://github.com/bloodarea/dsh-agent-team-presets/pulls).
 
@@ -126,7 +129,7 @@ Thanks to **张灏焱** for contributing the `grilling` and `research` method Te
 <a id="release-notes"></a>
 ## Release notes
 
-Latest tagged release **v0.4.1** lets the advisor see the images tool results carry. Any `image` content block a tool result returns is now delivered to a consultation, and the transcript no longer drops non-text blocks silently: images keep a numbered placeholder, files keep their metadata only, and an unknown block type leaves an `<unsupported-block>` marker. One consultation forwards the newest 8 distinct images within 16 MiB, deduplicates repeated attachments, and writes into each placeholder how many images were not sent; an offloaded image stays marked as not forwarded, and the 4,000-character tool-result cap now counts text only so a long JSON body cannot hide the image placeholder beside it. The advisor prompt and guide now describe images as coming from the user or a tool result. The requirements badge and declared Harness range were also corrected to `>=0.2.2-rc.5 <0.4.0` and `0.3.0-rc.1`, matching `package.json`. Notes, assets, and the full history are on the [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) page.
+Latest tagged release **v0.4.2** tightens the Host requirement: the plugin declares and loads only on the DeepSeek Harness range it is verified on, `>=0.3.0-rc.1 <0.4.0`, with matching `@deepseek-ai/*` peer ranges, and declares the `@deepseek-ai/dsh-error` peer that `lib/index.js` imports directly. Older Hosts — for example one whose `@deepseek-ai/dsh-tools` predates the `NativeToolRegistry` export — are now refused during installation and compatibility checks instead of installing and failing at module link time. The English and Chinese documentation now lives in separate trees under `docs/en/` and `docs/zh/`, ships with the package including its screenshots, and covers the Advisor and Team Watchdog features and current settings labels; the advisor entry is named **Advisor team consultation** and its per-Session switch **Enable advisor team consultation** (**顾问团队咨询** / **开启顾问团队咨询** in Chinese). Notes, assets, and the full history are on the [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) page.
 
 <a id="further-exploration"></a>
 ## Related resources
