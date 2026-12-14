@@ -126,7 +126,7 @@ README 是入口。下面每份文档都随包发布，只有图文走查是仓�
 <a id="release-notes"></a>
 ## 发布说明
 
-最新标签版本 **v0.4.1** 让顾问能看到工具结果里的图片。五个出图工具——`browser_screenshot`、`browser_vision_image`、`browser_vision_compare`、`blender_capture` 与 `blender_job`——现在会把它们的 `image` 块交给咨询请求，转写也不再静默丢弃非文本块：图片保留带编号的占位符，文件只保留元数据，不认识的块类型留下 `<unsupported-block>` 标记。单次咨询最多转发最新 8 张不同图片、总量 16 MiB，重复附件只发一次，未转发的数量写进占位符；`offloaded` 的图片标明未转发，4,000 字符的工具结果上限现在只计文本，长 JSON 被截断时不会连带藏掉旁边的截图。顾问提示词与指南也改为说明图片来自用户或工具结果。首页的需求徽标与声明的 Harness 支持范围同步修正为 `>=0.2.2-rc.5 <0.4.0`、实测 `0.3.0-rc.1`，与 `package.json` 一致。完整记录与产物见 [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) 页面。
+最新标签版本 **v0.4.1** 让顾问能看到工具结果里的图片。只要工具结果携带 `image` 内容块，它就会随咨询请求发给顾问，转写也不再静默丢弃非文本块：图片保留带编号的占位符，文件只保留元数据，不认识的块类型留下 `<unsupported-block>` 标记。单次咨询最多转发最新 8 张不同图片、总量 16 MiB，重复附件只发一次，未转发的数量写进占位符；`offloaded` 的图片标明未转发，4,000 字符的工具结果上限现在只计文本，长 JSON 被截断时不会连带藏掉旁边的图片占位符。顾问提示词与指南也改为说明图片来自用户或工具结果。首页的需求徽标与声明的 Harness 支持范围同步修正为 `>=0.2.2-rc.5 <0.4.0`、实测 `0.3.0-rc.1`，与 `package.json` 一致。完整记录与产物见 [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) 页面。
 
 <a id="further-exploration"></a>
 ## 相关资源
