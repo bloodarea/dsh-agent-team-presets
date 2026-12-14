@@ -13,6 +13,8 @@ import {
   captureImages,
   captureMessages,
   captureTranscript,
+  MAX_FORWARDED_IMAGE_BYTES,
+  MAX_FORWARDED_IMAGES,
   MAX_TOOL_RESULT_CHARS,
   omittedMarker,
 } from '../src/advisor/capture.ts'
@@ -33,11 +35,11 @@ function assistant(blocks: readonly ContentBlock[]) {
 }
 
 /** One durable image reference, as the attachment service mints it. */
-function imageRef(name: string): ImageAttachmentRef {
+function imageRef(name: string, bytes = 1_024): ImageAttachmentRef {
   return {
     attachmentId: `att-${name}` as ImageAttachmentRef['attachmentId'],
     mediaType: 'image/png',
-    bytes: 1_024,
+    bytes,
     width: 64,
     height: 64,
     name,
@@ -62,6 +64,16 @@ function humanWithImages(text: string, images: readonly { ref: ImageAttachmentRe
 /** One tool result message. */
 function toolResult(text: string, isError = false) {
   return createToolResultMessage({ callId: ToolCallId('call-1'), content: [{ type: 'text', text }], isError })
+}
+
+/** One tool result message carrying an arbitrary block list. */
+function toolResultBlocks(blocks: readonly ContentBlock[], isError = false) {
+  return createToolResultMessage({ callId: ToolCallId('call-1'), content: blocks, isError })
+}
+
+/** One image block, as a tool result renders it. */
+function imageBlock(ref: ImageAttachmentRef, offloaded?: true): ContentBlock {
+  return { type: 'image', attachment: ref, ...offloaded === true ? { offloaded: true as const } : {} }
 }
 
 const CALL: ContentBlock = {
@@ -134,6 +146,52 @@ describe('captureMessages', () => {
     expect(text).toContain('[result truncated]')
     expect(text.length).toBeLessThan(MAX_TOOL_RESULT_CHARS + 200)
   })
+
+  it('leaves an unsupported-block placeholder instead of silently dropping an unknown block', () => {
+    const unknown = { type: 'audio', data: 'AAAA' } as unknown as ContentBlock
+    const text = captureMessages([toolResultBlocks([unknown, { type: 'text', text: 'after audio' }])])[0]?.text ?? ''
+    expect(text).toContain('<unsupported-block type="audio"/>')
+    expect(text).toContain('after audio')
+  })
+
+  it('serializes a file block as metadata only, never as its bytes', () => {
+    const file: ContentBlock = {
+      type: 'file',
+      attachment: {
+        attachmentId: 'att-file' as never,
+        name: 'build.log',
+        bytes: 4_096,
+      },
+    }
+    const text = captureMessages([toolResultBlocks([file])])[0]?.text ?? ''
+    expect(text).toContain('<file name="build.log" bytes="4096"/>')
+  })
+
+  it('keeps a tool result image visible as a numbered placeholder in the transcript text', () => {
+    const ref = imageRef('screenshot.png')
+    const text = captureMessages([
+      toolResultBlocks([imageBlock(ref), { type: 'text', text: '{"ok":true}' }]),
+    ])[0]?.text ?? ''
+    expect(text).toContain('[image #1: "screenshot.png", image/png, 64×64, 1024 B]')
+    expect(text).toContain('{"ok":true}')
+  })
+
+  it('marks an offloaded image as not forwarded in the placeholder rather than hiding it', () => {
+    const ref = imageRef('old.png')
+    const text = captureMessages([toolResultBlocks([imageBlock(ref, true)])])[0]?.text ?? ''
+    expect(text).toContain('[image: "old.png", image/png, 64×64, 1024 B — not forwarded: offloaded]')
+  })
+
+  it('keeps the image placeholder when the result text alone is over the character cap', () => {
+    const ref = imageRef('late-shot.png')
+    const text = captureMessages([toolResultBlocks([
+      { type: 'text', text: 'y'.repeat(MAX_TOOL_RESULT_CHARS + 500) },
+      imageBlock(ref),
+    ])])[0]?.text ?? ''
+    expect(text).toContain('…[result truncated]')
+    expect(text).toContain('[image #1: "late-shot.png", image/png, 64×64, 1024 B]')
+    expect(text.length).toBeLessThan(MAX_TOOL_RESULT_CHARS + 300)
+  })
 })
 
 describe('captureTranscript', () => {
@@ -191,6 +249,75 @@ describe('captureTranscript', () => {
     ], { maxChars: 1_000 })
     expect(transcript).toEqual({ text: '', omittedMessages: 0, images: [] })
   })
+
+  it('carries the image a screenshot tool returned beside the tool text', () => {
+    const shot = imageRef('browser-shot.png')
+    const transcript = captureTranscript([
+      human('Check the layout.'),
+      assistant([CALL]),
+      toolResultBlocks([imageBlock(shot), { type: 'text', text: '{"imageDelivery":"attachment"}' }]),
+    ], { maxChars: 120_000 })
+    expect(transcript.images).toEqual([shot])
+    expect(transcript.text).toContain('[image #1: "browser-shot.png", image/png, 64×64, 1024 B]')
+    expect(transcript.text).toContain('{"imageDelivery":"attachment"}')
+  })
+
+  it('forwards only the newest images within the limit and says how many were not sent', () => {
+    const refs = Array.from({ length: MAX_FORWARDED_IMAGES + 2 }, (_, index) => imageRef(`shot-${index}.png`))
+    const transcript = captureTranscript(
+      refs.map(ref => toolResultBlocks([imageBlock(ref)])),
+      { maxChars: 120_000 },
+    )
+    expect(transcript.images).toEqual(refs.slice(2))
+    expect(transcript.text).toContain('[image: "shot-0.png", image/png, 64×64, 1024 B — not forwarded: image budget (2 image(s) not sent)]')
+    expect(transcript.text).toContain(`[image #1: "shot-2.png"`)
+  })
+
+  it('forwards every image when the Session is just under both limits', () => {
+    const refs = Array.from({ length: MAX_FORWARDED_IMAGES - 1 }, (_, index) => imageRef(`under-${index}.png`))
+    const transcript = captureTranscript(
+      refs.map(ref => toolResultBlocks([imageBlock(ref)])),
+      { maxChars: 120_000 },
+    )
+    expect(transcript.images).toEqual(refs)
+    expect(transcript.text).toContain(`[image #${MAX_FORWARDED_IMAGES - 1}: "under-${MAX_FORWARDED_IMAGES - 2}.png"`)
+    expect(transcript.text).not.toContain('not forwarded')
+  })
+
+  it('forwards all images when their total bytes are just under the byte ceiling', () => {
+    const half = Math.floor(MAX_FORWARDED_IMAGE_BYTES / 2) - 1
+    const first = imageRef('half-a.png', half)
+    const second = imageRef('half-b.png', half)
+    const transcript = captureTranscript([
+      toolResultBlocks([imageBlock(first)]),
+      toolResultBlocks([imageBlock(second)]),
+    ], { maxChars: 120_000 })
+    expect(transcript.images).toEqual([first, second])
+    expect(transcript.text).not.toContain('not forwarded')
+  })
+
+  it('forwards a repeated attachment once and points the later occurrence at its image', () => {
+    const ref = imageRef('same.png')
+    const transcript = captureTranscript([
+      toolResultBlocks([imageBlock(ref)]),
+      toolResultBlocks([imageBlock(ref)]),
+    ], { maxChars: 120_000 })
+    expect(transcript.images).toEqual([ref])
+    expect(transcript.text).toContain('[image #1: "same.png"')
+    expect(transcript.text).toContain('(same as image #1)')
+  })
+
+  it('caps the forwarded images by total bytes while keeping the newest one', () => {
+    const older = imageRef('older.png', MAX_FORWARDED_IMAGE_BYTES - 1_024)
+    const newest = imageRef('newest.png', MAX_FORWARDED_IMAGE_BYTES - 1_024)
+    const transcript = captureTranscript([
+      toolResultBlocks([imageBlock(older)]),
+      toolResultBlocks([imageBlock(newest)]),
+    ], { maxChars: 120_000 })
+    expect(transcript.images).toEqual([newest])
+    expect(transcript.text).toContain('[image: "older.png"')
+    expect(transcript.text).toContain('not forwarded: image budget (1 image(s) not sent)')
+  })
 })
 describe('captureImages', () => {
   it('carries the images the user attached, in Session order', () => {
@@ -227,5 +354,25 @@ describe('captureImages', () => {
     const transcript = captureTranscript([humanWithImages('describe this', [{ ref }])], { maxChars: 1_000 })
     expect(transcript.images).toEqual([ref])
     expect(transcript.text).toContain('describe this')
+  })
+
+  it('collects the images a tool result returned, in Session order', () => {
+    const first = imageRef('first-shot.png')
+    const second = imageRef('second-shot.png')
+    const images = captureImages([
+      toolResultBlocks([imageBlock(first), { type: 'text', text: '{"step":1}' }]),
+      assistant([{ type: 'text', text: 'Looking closer.' }]),
+      toolResultBlocks([imageBlock(second), { type: 'text', text: '{"step":2}' }]),
+    ])
+    expect(images).toEqual([first, second])
+  })
+
+  it('leaves out an offloaded image inside a tool result', () => {
+    const kept = imageRef('kept-tool.png')
+    const offloaded = imageRef('offloaded-tool.png')
+    const images = captureImages([
+      toolResultBlocks([imageBlock(kept), imageBlock(offloaded, true)]),
+    ])
+    expect(images).toEqual([kept])
   })
 })

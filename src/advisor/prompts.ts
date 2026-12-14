@@ -73,7 +73,7 @@ function imagesLine(images: { readonly attached: number; readonly dropped: numbe
   if (images === undefined) return ''
   const parts: string[] = []
   if (images.attached > 0) {
-    parts.push(`${images.attached} image(s) the user attached follow this text as image blocks; reason about what they show.`)
+    parts.push(`${images.attached} image(s) from the user or a tool result follow this text as image blocks; reason about what they show.`)
   }
   if (images.dropped > 0) {
     parts.push(`${images.dropped} further image(s) could not be sent because this advisor's model route does not accept image input; say so if that limits your answer.`)

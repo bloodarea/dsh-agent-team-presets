@@ -194,11 +194,12 @@ export function createAdvisorRuntime(ctx: Context, config: AdvisorConfig): Advis
     if (transcriptBudget <= 0) return settle('context-overflow', NOTES.overflowBudget)
 
     const transcript = captureTranscript(agent.session.deriveMessages(), { maxChars: transcriptBudget })
-    // An image the user attached is often the whole question, so it is handed to
-    // the request when this exact route accepts images. The capability is asked
-    // of the Host rather than assumed: a route that declares text only would
-    // reject the request outright, and a consultation that silently dropped the
-    // screenshot would answer a question the user did not ask.
+    // An image the user attached or a tool result carried is often the whole
+    // question, so it is handed to the request when this exact route accepts
+    // images. The capability is asked of the Host rather than assumed: a route
+    // that declares text only would reject the request outright, and a
+    // consultation that silently dropped the screenshot would answer a question
+    // the user did not ask.
     const sendable = transcript.images.length === 0
       ? []
       : await imagesFor(ctx, provider, model, transcript.images)

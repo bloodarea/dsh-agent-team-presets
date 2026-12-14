@@ -74,7 +74,7 @@ Not worth consulting:
 
 ## What the advisor is told
 
-The advisor receives the Session transcript — user messages, the Agent's messages, its tool calls and results — plus the question and an optional focus. When the route declares image input, images the user attached are sent with it; a route that declares text only gets the transcript and no images.
+The advisor receives the Session transcript — user messages, the Agent's messages, its tool calls and results — plus the question and an optional focus. When the route declares image input, images the user attached or a tool result produced are sent with it; a route that declares text only gets the transcript and no images. Image blocks keep a numbered placeholder in the text transcript (files keep metadata only, unknown blocks keep an `<unsupported-block>` marker); one consultation forwards only the newest few images and says in the placeholder how many were not sent.
 
 The prompt asks for three things: a **requirements check** that quotes each requirement and marks it met, unmet, or conflicting; **risks and how to check them**, naming checks that can run now; and a **follow-up** on any advice given earlier. It caps the answer at about 300 words and tells the advisor to answer `NO_CONCERNS` and nothing else when there is nothing worth changing.
 
@@ -136,6 +136,7 @@ Every one of those is a **normal outcome, not an error**: the main Agent reads o
 | Time | 5 minutes | Settles as `timed-out`; sending a message also interrupts the wait. |
 | Output | 4,096 tokens | Settles as `truncated` with the partial advice kept. |
 | Transcript | 120,000 characters | The oldest messages are dropped and the omission is counted in the prompt. |
+| Images | 8 newest, 16 MiB total | Older or over-limit images stay as placeholders in the transcript saying how many were not sent. |
 
 ## Common questions
 

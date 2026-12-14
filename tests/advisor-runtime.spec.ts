@@ -4,7 +4,7 @@ import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import { mountAgentLoopTestDependencies } from './fixtures/agent-loop-testkit.ts'
-import { createUserMessage, LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { createToolResultMessage, createUserMessage, LlmAdapter, ReasoningEffortId, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, ModelModality, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -364,9 +364,41 @@ describe('advisor image input', () => {
     expect(result.outcome).toBe('ok')
     const sent = h.adapter.requests.at(-1)?.messages.at(-1)
     expect(sent?.content).toEqual([
-      expect.objectContaining({ type: 'text', text: expect.stringContaining('1 image(s) the user attached') }),
+      expect.objectContaining({ type: 'text', text: expect.stringContaining('1 image(s) from the user or a tool result') }),
       { type: 'image', attachment: ref },
     ])
+  }, 20000)
+
+  it('sends the image a tool result carried, with its placeholder in the transcript', async () => {
+    const ref = imageRef('tool-shot.png')
+    const h = await setup({ script: [textResponse('agent turn'), textResponse('The layout is clipped.')], modalities: ['text', 'image'] })
+    h.agent.followup(createUserMessage({
+      content: [{ type: 'text', text: 'Check the screenshot.' }],
+      source: { kind: 'user' },
+    }))
+    await h.agent.whenIdle()
+    h.agent.session.append('tool/result', {
+      turn: 1,
+      step: 1,
+      message: createToolResultMessage({
+        callId: ToolCallId('screenshot-call'),
+        content: [
+          { type: 'image', attachment: ref },
+          { type: 'text', text: '{"imageDelivery":"attachment"}' },
+        ],
+        isError: false,
+      }),
+    }, { surfaceOp: 'append' })
+
+    const result = await h.runtime.consult(request(h))
+    expect(result.outcome).toBe('ok')
+    const sent = h.adapter.requests.at(-1)?.messages.at(-1)
+    const text = sent?.content[0]
+    expect(text).toEqual(expect.objectContaining({
+      type: 'text',
+      text: expect.stringContaining('[image #1: "tool-shot.png"'),
+    }))
+    expect(sent?.content).toContainEqual({ type: 'image', attachment: ref })
   }, 20000)
 
   it('drops the image and says so when the route declares text only', async () => {
