@@ -233,8 +233,7 @@ export interface Config {
   /**
    * Whether a new Session starts on the last Team switch and selection.
    *
-   * Off by default: a deployment that never opted in keeps the Host's own
-   * behaviour, where a new Session starts with Agent Teams off and no Team.
+   * On by default. An explicit false leaves new Sessions on the Host defaults.
    * Optional on the interface because a hand-written Config (a test double, an
    * older embedding) predates the field and must still run.
    */
@@ -288,7 +287,7 @@ export const Config = z.object({
   advisors: advisorsSchema.volatile(),
   advisoryMode: z.union(ADVISOR_MODES).default('tool').volatile(),
   watchdogEnabled: z.boolean().default(true).volatile(),
-  reuseLastSelection: z.boolean().default(false).volatile(),
+  reuseLastSelection: z.boolean().default(true).volatile(),
   lastTeamUse: lastTeamUseSchema.default({}).volatile(),
   // Volatile because it is written beside `teams` in the one startup pass that
   // installs the shipped defaults: a settings write may only carry volatile

@@ -34,6 +34,7 @@ import Subagents from '@deepseek-ai/dsh-subagent'
 import * as Spawn from '@deepseek-ai/dsh-subagent-spawn-in-process'
 import * as Fork from '@deepseek-ai/dsh-subagent-fork-in-process'
 import TeamService from '@deepseek-ai/dsh-agent-team'
+import * as SubagentControl from '@deepseek-ai/dsh-tool-subagent-control'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -42,7 +43,7 @@ import { MEMBER_TEAM_SECTION } from '../src/member-runtime.ts'
 import { team, slot } from './fixtures/team-presets.ts'
 import { FixtureSessionQuery } from './fixtures/session-query.ts'
 import { mountMemberStorage } from './fixtures/member-storage.ts'
-import { MockAdapter, textResponse } from './fixtures/mock-adapter.ts'
+import { MockAdapter, textResponse, toolCallResponse } from './fixtures/mock-adapter.ts'
 import type { TeamPreset } from '../src/types.ts'
 import { BUILTIN_TEAM_IDS } from '../src/builtin-teams.ts'
 
@@ -140,6 +141,7 @@ async function stack(options: {
   await ctx.plugin(Spawn, { providerName: 'spawn' })
   await ctx.plugin(Fork, { providerName: 'fork' })
   await ctx.plugin(TeamService)
+  await ctx.plugin(SubagentControl, { interrupt: false })
 
   // The Session's own route declares only "high", and every member route
   // declares "low" as its default besides the efforts a case configures. A
@@ -224,18 +226,40 @@ function memberRequests(member: MockAdapter, childId: string): GenerateOptions[]
 }
 
 describe('a preset-managed member receives its frozen configuration before its first request', () => {
+  it.each(['fresh', 'fork'] as const)('lets a %s member list its tree and message the lead when allowed', async context => {
+    const message = 'STATUS_FROM_CUSTOM_MEMBER'
+    const responses = [
+      toolCallResponse('discover-tree', 'list_agents', {}),
+      toolCallResponse('message-lead', 'send_message', { agent: 'lead', message }),
+    ]
+    const h = await stack({
+      members: [{ ...routedMember('member-route', 'member-model'), tools: ['read', 'send_message', 'list_agents'] }],
+      memberScript: () => responses.shift() ?? textResponse('member done'),
+    })
+    const spawn = await call(h.ctx, h.root, 'spawn_team_member', { member: 'reviewer', task: 'Report your status', context })
+    expect(spawn.isError, resultText(spawn)).toBe(false)
+    await vi.waitFor(() => expect(h.member.requests.length).toBeGreaterThanOrEqual(3))
+
+    const [first, afterList, afterMessage] = h.member.requests
+    expect(first!.tools?.map(tool => tool.name).sort()).toEqual(['list_agents', 'read', 'send_message'])
+    expect(requestText(afterList!)).toMatch(/lead \[(running|inactive)\]/)
+    expect(requestText(afterMessage!)).toContain('message delivered to agent lead')
+    await vi.waitFor(() => expect(h.lead.requests.some(request => requestText(request).includes(message))).toBe(true))
+  }, 20_000)
+
   it.each(['fresh', 'fork'] as const)('runs a %s member on its own route, persona, context, and restricted tools', async context => {
     const h = await stack({
       members: [routedMember('member-route', 'member-model', 'max')],
       memberScript: () => textResponse('member done'),
     })
-    const denied: boolean[] = []
+    const denied: Array<[boolean, boolean]> = []
     // Registered after the plugin, so the plugin's own listener has already
     // installed the guard when this observes the live child.
     h.ctx.on('agent/created', async ({ agent }) => {
       if (agent.session.header.origin !== 'subagent') return
       const write = await call(h.ctx, agent, 'write', { file_path: '/never-touched', content: 'x' })
-      denied.push(write.isError === true)
+      const message = await call(h.ctx, agent, 'send_message', { agent: 'lead', message: 'UNLISTED_MEMBER_MESSAGE' })
+      denied.push([write.isError === true, message.isError === true])
     })
 
     // A fork inherits a recorded Lead choice, which the member must supersede.
@@ -264,8 +288,9 @@ describe('a preset-managed member receives its frozen configuration before its f
     // The live child refused the write through the strict guard, and the
     // handler never ran.
     await vi.waitFor(() => expect(denied.length).toBeGreaterThan(0), { timeout: 5000 })
-    expect(denied).toEqual([true])
+    expect(denied).toEqual([[true, true]])
     expect(h.writeExecutions()).toBe(0)
+    expect(h.lead.requests.some(request => requestText(request).includes('UNLISTED_MEMBER_MESSAGE'))).toBe(false)
 
     // The tool reported the route the plugin installed, not the host roster's.
     const payload = JSON.parse(resultText(spawn)) as { configuredRoute?: { provider: string; model: string } }

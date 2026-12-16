@@ -313,8 +313,11 @@ function scriptedContext(form: ConfigForm<TeamPresetsSection>, options: {
     for (const op of ops) {
       if (op.op === 'set' && op.path.length === 1 && typeof op.path[0] === 'string') {
         next = { ...next, [op.path[0]]: op.value }
-      } else if (op.op === 'set' && op.path[0] === 'advisors' && typeof op.path[1] === 'string' && op.path.length === 2) {
-        next = { ...next, advisors: { ...next.advisors as Record<string, unknown>, [op.path[1]]: op.value } }
+      } else if (op.op === 'set' && op.path.length === 2) {
+        const [key, field] = op.path
+        if (key !== undefined && field !== undefined) {
+          next = { ...next, [key]: { ...next[key] as Record<string, unknown>, [field]: op.value } }
+        }
       }
     }
     document.value = next as TeamPresetsSection
@@ -1483,6 +1486,33 @@ describe('external Team updates behind an open draft', () => {
 })
 
 describe('composer selection writes', () => {
+  it('remembers advisor and Team choices together with their session settings', async () => {
+    const initial = { ...SECTION, lastTeamUse: { enabled: true, teamId: 'team-1', roleId: '' } }
+    const form = scriptedForm({ value: initial })
+    const document = scriptedDocument()
+    const controller = new TeamPresetsController(scriptedContext(form.form, { document }))
+
+    await controller.setAdvisoryEnabled('s1', true)
+    expect(document.calls).toHaveLength(1)
+    expect(document.value).toMatchObject({
+      advisorySessions: ['s1'],
+      lastTeamUse: { ...initial.lastTeamUse, advisory: true },
+    })
+
+    await controller.selectMember('s1', 'team-1', 'member-1', true)
+    expect(document.value).toMatchObject({
+      selections: [{ sessionId: 's1', teamId: 'team-1', roleId: 'member-1' }],
+      lastTeamUse: { enabled: true, teamId: 'team-1', roleId: 'member-1', advisory: true },
+    })
+
+    await controller.setAdvisoryEnabled('s1', false)
+    expect(document.value).toMatchObject({
+      advisorySessions: [],
+      lastTeamUse: { enabled: true, teamId: 'team-1', roleId: 'member-1', advisory: false },
+    })
+    controller.dispose()
+  })
+
   it('adds, replaces, and clears one Session selection', async () => {
     const form = scriptedForm({ value: SECTION })
     const document = scriptedDocument()

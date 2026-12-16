@@ -42,14 +42,13 @@ export declare const TEAM_TOOLS: readonly ["spawn_teammate", "send_message", "li
  */
 export declare const CAPTAIN_RECOVERY_TOOLS: ReadonlySet<string>;
 /**
- * Whether one name is a fixed Team operation this plugin or the Team service
- * registers on an Agent, rather than an inherited capability.
+ * Whether a Team operation may be registered later or directly on an Agent.
  *
  * A Team allow-list may always name these: they are contributed by the Team
  * composition itself, so a capability preflight must not report them missing
  * merely because the global registry does not carry them yet.
  * @param name - the tool name to classify.
- * @returns whether the name is a fixed own-layer Team operation.
+ * @returns whether the name can bypass the early capability check.
  */
 export declare function isOwnLayerTool(name: string): boolean;
 export interface StrictToolPolicy {
@@ -58,7 +57,7 @@ export interface StrictToolPolicy {
     readonly allow: readonly string[];
 }
 export declare function policyOf(teamId: string, slot: TeamSlotPreset): StrictToolPolicy;
-/** Probe only inherited names; fixed own-layer Team tools are enforced by guard. */
+/** Keep allow-listed inherited registrations, including host coordination tools. */
 export declare function inheritedFilter(agent: Agent, policy: StrictToolPolicy): ToolRestriction | undefined;
 /**
  * Which Team slot a strict guard belongs to.

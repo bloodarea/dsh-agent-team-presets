@@ -2024,7 +2024,10 @@ export class TeamPresetsController {
     try {
       response = await this.ctx.remote.settings.mutate(
         TEAM_PRESETS_NS,
-        [{ op: 'set', path: ['advisorySessions'], value: next }],
+        [
+          { op: 'set', path: ['advisorySessions'], value: next },
+          { op: 'set', path: ['lastTeamUse', 'advisory'], value: enabled },
+        ],
         revision,
       )
     } catch {
@@ -2169,6 +2172,7 @@ export class TeamPresetsController {
         enabled,
         teamId: teamId ?? '',
         roleId: roleId === undefined || roleId.trim() === '' ? '' : roleId,
+        advisory: stored.lastTeamUse?.advisory === true,
       },
     } satisfies SettingsPathOpView]
     const ops = [...remembered, {

@@ -35,9 +35,9 @@ A captain and each member carry a policy of their own. There are two modes:
 | Mode | What it permits |
 |---|---|
 | **Default: all tools** | No allow-list restriction beyond deployment permissions and role rules. |
-| **Custom allowed tools** | Only the selected tool names. Coordination tools (`send_message`, `list_agents`, `team_task_*`) must be explicitly allowed if needed. |
+| **Custom allowed tools** | Inherited host tools are filtered by the allow-list. Select `send_message` and `list_agents` in a member's allow-list to let that member actively message its collaborators and view the roster. |
 
-Captain and member policies are independent: granting a tool to the captain does not grant it to members.
+Captain and member allow-lists apply independently. Selecting `send_message` or `list_agents` keeps the host tool provided by that member's Agent preset. The host resolves message targets within the caller's own collaboration tree.
 
 **The `skill` tool is always admitted, and is not offered as a choice.** It publishes the catalog and loads instruction text rather than granting a capability, and the Host withholds that whole catalog from an Agent that cannot see it. A custom allow-list therefore cannot remove it, and the settings page does not list it: a checkbox for it would be a control that can never do anything. Documents written by an earlier version that still name it keep loading unchanged — the entry is admitted implicitly, never reported as unavailable, and never needs removing.
 

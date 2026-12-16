@@ -14,6 +14,13 @@ describe('Team preset locale bundles', () => {
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort())
   })
 
+  it('uses the short Chinese consultant label in settings and the model menu', () => {
+    expect(zh.tabAdvisors).toBe('顾问咨询')
+    expect(zh.advisoryLabel).toBe('顾问咨询')
+    expect(zh.advisoryEnableLabel).toBe('开启顾问咨询')
+    expect(JSON.stringify(zh)).not.toContain('顾问团队咨询')
+  })
+
   it('ships no empty copy, so no consumer can render a blank control', () => {
     for (const [key, copy] of Object.entries({ ...en, ...zh })) {
       expect(copy.trim(), key).not.toBe('')

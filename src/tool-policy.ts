@@ -61,14 +61,13 @@ export const CAPTAIN_RECOVERY_TOOLS: ReadonlySet<string> = new Set([
 const MARKER = '\n\n[team-presets-tool-policy:v1]'
 
 /**
- * Whether one name is a fixed Team operation this plugin or the Team service
- * registers on an Agent, rather than an inherited capability.
+ * Whether a Team operation may be registered later or directly on an Agent.
  *
  * A Team allow-list may always name these: they are contributed by the Team
  * composition itself, so a capability preflight must not report them missing
  * merely because the global registry does not carry them yet.
  * @param name - the tool name to classify.
- * @returns whether the name is a fixed own-layer Team operation.
+ * @returns whether the name can bypass the early capability check.
  */
 export function isOwnLayerTool(name: string): boolean {
   return OWN_TOOLS.has(name)
@@ -84,7 +83,7 @@ export function policyOf(teamId: string, slot: TeamSlotPreset): StrictToolPolicy
   return { teamId, mode: toolMode(slot), allow: [...slot.tools] }
 }
 
-/** Probe only inherited names; fixed own-layer Team tools are enforced by guard. */
+/** Keep allow-listed inherited registrations, including host coordination tools. */
 export function inheritedFilter(agent: Agent, policy: StrictToolPolicy): ToolRestriction | undefined {
   if (policy.mode === 'all') return undefined
   if (policy.allow.includes(RUN_CODE_NAME)) throw new Error('Allow end-capability tools, not the run_code transport.')
@@ -93,14 +92,15 @@ export function inheritedFilter(agent: Agent, policy: StrictToolPolicy): ToolRes
     // Implicit tools are admitted below, not as a stored choice: a document
     // written by an earlier version may still list one, and probing it here
     // would refuse the whole Team on a deployment that composes no such tool.
-    if (OWN_TOOLS.has(name) || IMPLICIT_TOOLS.includes(name)) continue
+    if (IMPLICIT_TOOLS.includes(name)) continue
     try {
       agent.ctx.tools.restrict({ allow: [name] })()
       inherited.push(name)
     } catch (error: unknown) {
-      // An arbitrary own-layer registration is valid for this Agent, but cannot
-      // be passed to upstream restrict(). The strict guard still checks its name.
-      if (agent.ctx.tools.get(name, agent) === undefined) throw error
+      // A Team operation can be registered on this Agent after the policy is
+      // prepared. When supplied by an ancestor preset instead, it must stay in
+      // the inherited filter above, or the Host hides its definition.
+      if (!isOwnLayerTool(name) && agent.ctx.tools.get(name, agent) === undefined) throw error
     }
   }
   // The skill tool is not a capability: it publishes the catalog and loads
@@ -178,11 +178,8 @@ export function guardPolicy(agent: Agent, policy: StrictToolPolicy, role: GuardR
       // tool allow-list cannot safely admit that general-purpose code runtime.
       return 'Custom Team policies deny general-purpose run_code; use native allowed tools.'
     }
-    // Fixed Team operations are part of the composition itself, not inherited
-    // capabilities: an allow-list cannot remove the member tool, the preset
-    // reader, or native Team coordination. Their availability is decided by
-    // whether this layer registered them, exactly as the inherited preflight
-    // already classifies them.
+    // Fixed Team operations keep their execution rules. Inherited definitions
+    // still pass through the scope's visibility filter before execution.
     if (OWN_TOOLS.has(exec.name)) return undefined
     // Admitting the call is what keeps an assigned Team Skill reachable; the
     // inherited filter above admits the definition for the same reason.
@@ -246,4 +243,3 @@ export function descriptorPolicy(agent: Agent, legacyTeam = false): StrictToolPo
   }
   return undefined
 }
-

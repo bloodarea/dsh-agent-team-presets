@@ -155,10 +155,11 @@ Once installed, subagents a Team created carry a `Preset` tag on their dsh-conte
 
 ## 8. Advisor team consultation and Team Watchdog
 
-Two optional capabilities live behind their own settings tabs:
+The plugin settings include these controls.
 
 - **Advisor team consultation** (`Advisor team consultation` tab): configure each advisor kind's route — provider, model, thinking effort — and enable it, then choose one intervention mode: the main Agent calls on demand, or the Runtime runs periodic reviews. The deployment switch here and the per-Session gate in the model menu are both required; see [Advisor consultation](advisor.md).
-- **Team Watchdog** (`Global settings` tab): on by default, it classifies member failures and sends the captain recovery guidance and idle-wait notices without calling a model; see [Team Watchdog](watchdog.md). The same tab holds **Reuse the last Team choice**.
+- **Team Watchdog** (`Global settings` tab) is on by default. It classifies member failures and sends the captain recovery guidance and idle-wait notices without calling a model. [Team Watchdog](watchdog.md)
+- **Reuse the last Team choice** (`Global settings` tab) is on by default. New sessions inherit the last team collaboration setting, team or member choice, and advisor consultation setting.
 
 ---
 

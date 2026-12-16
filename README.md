@@ -7,7 +7,7 @@
 <p align="center"><a href="README.zh.md">中文</a></p>
 
 <p align="center">
-  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--rc.1-2563eb?style=flat-square" alt="DeepSeek Harness 0.3.0-rc.1"></a>
+  <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--rc.2-2563eb?style=flat-square" alt="DeepSeek Harness 0.3.0-rc.2"></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-source-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"></a>
   <a href="https://www.npmjs.com/package/dsh-agent-team-presets"><img src="https://img.shields.io/npm/v/dsh-agent-team-presets?style=flat-square&label=npm" alt="npm version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/bloodarea/dsh-agent-team-presets?style=flat-square" alt="License: MIT"></a>
@@ -55,7 +55,7 @@ DeepSeek Harness already ships Agent Teams with multi-agent collaboration. In th
 - **Guarded deletion and dependency checks:** a skill still bound to a role, in use by a running member, or required as a dependency cannot be deleted; declared CLI executables are checked against the host `PATH`.
 - **Advisor team consultation:** enable a second-model advisor for the deployment and per Session, then consult it on demand or let periodic Runtime reviews run; its route, intervention mode, transcript row, and budgets are described in [Advisor consultation](docs/en/guide/advisor.md).
 - **Team Watchdog:** classify failed members and detect idle waits, sending the captain recovery guidance and budget status without calling a model; see [Team Watchdog](docs/en/guide/watchdog.md).
-- **Reuse the last Team choice:** when enabled in **Global settings**, a new Session starts with the last collaboration switch and Team (or member) selection.
+- **Reuse the last Team choice:** on by default in **Global settings**, a new Session starts with the last collaboration switch, Team (or member) selection, and advisor consultation choice.
 - **Agent-facing tools:** `get_team_preset`, `update_team_preset`, `spawn_team_member`, the five Team Skill tools (`list_team_skills`, `assign_team_skill`, `unassign_team_skill`, `remove_team_skill`, `set_team_skill_dependencies`), and `consult_advisor` when advisory consultation is enabled.
 - **Subagent card badges:** tag the subagents a Team created on the Fleet and Tasks cards of supported targets.
 - **Live state and theme integration:** see whether a Team is idle, busy, or awaiting an update, with light and dark mode support.
@@ -65,12 +65,12 @@ DeepSeek Harness already ships Agent Teams with multi-agent collaboration. In th
 
 ### Requirements
 
-- **DeepSeek Harness `>=0.3.0-rc.1 <0.4.0`.** Verified against **`0.3.0-rc.1`**; earlier Hosts are refused. The plugin manager enforces `engines.dsh` from [package.json](<package.json>).
+- **DeepSeek Harness `>=0.3.0-rc.1 <0.4.0`.** Verified against **`0.3.0-rc.2`**; earlier Hosts are refused. The plugin manager enforces `engines.dsh` from [package.json](<package.json>).
 - **A Web or Desktop profile with Settings and the required client services** — typically `web` for the Web GUI or `desktop` for Desktop.
 - **Durable storage and a continuable subagent backend** for member execution; the default backend names are `spawn` and `fork`.
 - Custom tool allow-lists have their own execution model; see [Tools and permissions](docs/en/reference/tools-and-permissions.md).
 
-The plugin version (`0.4.2`) and the Harness version (`0.3.0-rc.1`, for example) are separate version lines.
+The plugin version (`0.4.3`) and the Harness version (`0.3.0-rc.2`, for example) are separate version lines.
 
 ### Install
 
@@ -129,7 +129,7 @@ Thanks to **张灏焱** for contributing the `grilling` and `research` method Te
 <a id="release-notes"></a>
 ## Release notes
 
-Latest tagged release **v0.4.2** tightens the Host requirement: the plugin declares and loads only on the DeepSeek Harness range it is verified on, `>=0.3.0-rc.1 <0.4.0`, with matching `@deepseek-ai/*` peer ranges, and declares the `@deepseek-ai/dsh-error` peer that `lib/index.js` imports directly. Older Hosts — for example one whose `@deepseek-ai/dsh-tools` predates the `NativeToolRegistry` export — are now refused during installation and compatibility checks instead of installing and failing at module link time. The English and Chinese documentation now lives in separate trees under `docs/en/` and `docs/zh/`, ships with the package including its screenshots, and covers the Advisor and Team Watchdog features and current settings labels; the advisor entry is named **Advisor team consultation** and its per-Session switch **Enable advisor team consultation** (**顾问团队咨询** / **开启顾问团队咨询** in Chinese). Notes, assets, and the full history are on the [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) page.
+Latest tagged release **v0.4.3** makes reusing the last Team choice the default for new Sessions, restores host coordination tools for custom member allow-lists (#15), and shortens the Chinese advisor labels to **顾问咨询** in Settings and the model menu. New Sessions restore the last collaboration switch, Team or member choice, and advisor consultation gate; explicitly saving the reuse switch off is still respected. A member whose custom allow-list selects `send_message` and `list_agents` now receives those inherited host tools and can actively message collaborators. Verified against DeepSeek Harness **0.3.0-rc.2**; the supported range remains `>=0.3.0-rc.1 <0.4.0`. Full notes and history are on the [Releases](https://github.com/bloodarea/dsh-agent-team-presets/releases) page.
 
 <a id="further-exploration"></a>
 ## Related resources

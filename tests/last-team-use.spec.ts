@@ -29,6 +29,7 @@ import TeamService from '@deepseek-ai/dsh-agent-team'
 import { PERSONA_PREFIX_SECTION } from '@deepseek-ai/dsh-system-prompt'
 import { apply, inject } from '../src/index.ts'
 import { BUILTIN_TEAM_IDS } from '../src/builtin-teams.ts'
+import { Config } from '../src/config.ts'
 import type { LastTeamUseRecord, TeamPreset, TeamSelectionRecord } from '../src/types.ts'
 import { disposeRealTeamContext, settlePlugin, waitForTeamApplication } from './fixtures/plugin-harness.ts'
 import { FixtureSessionQuery } from './fixtures/session-query.ts'
@@ -112,8 +113,8 @@ async function stack(initial: Partial<Document> = {}): Promise<Harness> {
     teams: [preset()],
     selections: [],
     seededDefaults: [...BUILTIN_TEAM_IDS],
-    reuseLastSelection: false,
     ...initial,
+    reuseLastSelection: Config({ reuseLastSelection: initial.reuseLastSelection }).reuseLastSelection.get(),
   }
   let revision = 0
   const namespace = 'agent-team-presets'
@@ -177,9 +178,8 @@ async function personaOf(ctx: Context, agent: Agent): Promise<string | undefined
 }
 
 describe('a brand-new Session starts on the last Team choice', () => {
-  it('carries the switch and the Team the user left behind', async () => {
+  it('carries the switch and the Team by default when the setting is omitted', async () => {
     const h = await stack({
-      reuseLastSelection: true,
       lastTeamUse: { enabled: true, teamId: 'team-1', roleId: '', advisory: false },
     })
     const agent = await h.create('fresh-1')
@@ -243,10 +243,10 @@ describe('a brand-new Session starts on the last Team choice', () => {
     expect(h.teams.isEnabled(agent)).toBe(false)
   }, 20000)
 
-  it('skips a remembered Team that no longer exists', async () => {
+  it('still inherits advisor consultation when the remembered Team no longer exists', async () => {
     const h = await stack({
       reuseLastSelection: true,
-      lastTeamUse: { enabled: true, teamId: 'team-1', roleId: '', advisory: false },
+      lastTeamUse: { enabled: true, teamId: 'team-1', roleId: '', advisory: true },
     })
     // The Team is deleted after it was remembered.
     h.doc().teams.length = 0
@@ -256,6 +256,7 @@ describe('a brand-new Session starts on the last Team choice', () => {
 
     expect(h.teams.isEnabled(agent)).toBe(false)
     expect(h.doc().selections).toEqual([])
+    expect(h.doc().advisorySessions).toEqual(['fresh-5'])
     expect(warn.mock.calls.map(call => call.map(String).join(' ')).join('\n')).toContain('no longer exists')
   }, 20000)
 })
@@ -294,17 +295,19 @@ describe('the last choice is recorded only from an explicit act', () => {
     expect(h.doc().lastTeamUse).toEqual({ enabled: false, teamId: '', roleId: '', advisory: true })
   }, 20000)
 
-  it('keeps the inherited Team remembered when the hand-over switches the mode on', async () => {
+  it('inherits both switches in successive Sessions without overwriting a missing member choice', async () => {
+    const lastTeamUse = { enabled: true, teamId: 'team-1', roleId: 'deleted-role', advisory: true }
     const h = await stack({
       reuseLastSelection: true,
-      lastTeamUse: { enabled: true, teamId: 'team-1', roleId: '', advisory: false },
+      lastTeamUse,
     })
-    // Inheriting switches the mode on and only then writes the selection. The
-    // mode event lands in between, and reading the (still empty) selection there
-    // would remember "on, no Team" and disarm the next new Session.
-    await h.create('work-9')
-    await settlePlugin()
-    expect(h.doc().lastTeamUse).toEqual({ enabled: true, teamId: 'team-1', roleId: '', advisory: false })
+    for (const id of ['work-9', 'work-10']) {
+      const agent = await h.create(id)
+      expect(h.teams.isEnabled(agent)).toBe(true)
+      expect(h.doc().selections).toContainEqual({ sessionId: id, teamId: 'team-1' })
+      expect(h.doc().advisorySessions).toContain(id)
+      expect(h.doc().lastTeamUse).toEqual(lastTeamUse)
+    }
   }, 20000)
 
   it('records a switched-off collaboration as the last choice', async () => {

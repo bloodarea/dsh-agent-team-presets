@@ -1415,8 +1415,8 @@ export function apply(ctx: Context, config: Config): void {
   // Registered before the application listener below, so a brand-new Session's
   // inherited selection is already in place when that Session's first reconcile
   // runs and its captain prompt is assembled.
-  ctx.on('agent/created', async ({ agent, signal }) => {
-    if (!isSessionRoot(agent)) return
+  ctx.on('agent/created', async ({ agent, source, signal }) => {
+    if (source !== 'startup' || !isSessionRoot(agent)) return
     await lastTeamUse.inherit(agent, signal)
   })
   ctx.on('agent/created', async ({ agent, signal }) => {
@@ -1549,24 +1549,6 @@ export function apply(ctx: Context, config: Config): void {
     if (root === undefined) return
     reconcile(root, isSessionRoot(agent) && status === 'running')
   })
-  // A teammate that never got a live child settles in the durable journal
-  // instead of through `agent/status`. The phase is read on the next microtask,
-  // so the projection has folded the append this listener just saw, and several
-  // settlements in one append batch cost one read.
-  // The advisor gate is a per-Session list in the settings document, so the
-  // settings edge is what makes it "the last choice" for a new conversation. The
-  // document is read live, so this only has to notice that it moved.
-  ctx.on('settings/document-updated', (ns) => {
-    if (ns !== NAMESPACE) return
-    const open = new Set(config.advisorySessions?.get() ?? [])
-    for (const agent of ctx.agents.list()) {
-      if (!isSessionRoot(agent)) continue
-      const session = agent.session
-      if (session.header.origin === 'subagent') continue
-      lastTeamUse.observeAdvisory(session, open.has(session.id))
-    }
-  })
-
   // The Team mode itself is a Session event, so a Session that turns Agent Teams
   // on or off mid-life gains or loses the Team-themed tools at that commit — the
   // same edge the official team_task_* tools follow. The mode is read from the
@@ -1580,6 +1562,8 @@ export function apply(ctx: Context, config: Config): void {
     if (agent === undefined || !isSessionRoot(agent)) return
     queueMicrotask(() => { if (!disposed) reconcile(agent) })
   })
+  // A teammate that never got a live child settles in the durable journal
+  // instead of through `agent/status`. Batch those appends until the projection has folded them.
   ctx.on('session/event', (session, event) => {
     if (event.type !== 'subagent/catalog') return
     const agent = ctx.agents.get(session.id)
