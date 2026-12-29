@@ -11,16 +11,16 @@ This plugin seeds **eleven editable Teams** on a fresh installation: four develo
 - **Restore is deliberate.** **Restore built-in presets** rewrites the shipped fields — name, description, purpose, every standing prompt, accent colors, roster, and display metadata — and keeps what is yours: each role's model route and tool policy. A role that had been switched onto a local copy of a shipped skill is returned to the shipped copy, so the visible bindings match the preset again. It stages a draft, so **you still have to save** for it to take effect.
 - **Default skills come from the catalog, not the record.** A shipped Team's default Team Skill bindings are read from the plugin's catalog, so a record written before that field existed (or holding an empty value) still receives its defaults. Only a Team you authored yourself carries its own declaration.
 
-## 研发规模系列 (Classic Development Scale)
+## Development Scale Series
 
 Four Teams for building software, differing in how much coordination the work needs.
 
 | Preset | Roles | Intended use |
 |---|---|---|
-| **轻量研发团队**<br>`builtin-lightweight` | Captain `team-lead`, `fullstack-advisor`, `executor` | Small-to-medium iterations and multi-stage delivery. The captain aligns requirements, grades the task, explores in parallel, and accepts; the advisor answers technical decisions single-threaded; the executor implements, integrates, and verifies. |
-| **标准研发团队**<br>`builtin-standard` | Captain `team-lead`, `fullstack-advisor`, `executor`, `reviewer` | Medium features, significant refactors, and sustained iteration. The advisor answers technical decisions on demand; the executor implements continuously; the independent reviewer checks every code change. |
-| **全栈软件研发团队**<br>`builtin-fullstack` | Captain `team-lead`, `ui-designer`, `backend-architect`, `executor`, `reviewer` | Complex full-stack engineering across Web, desktop, and Android. The advisor role is split into the UI frontend engineer and the backend architect; the executor handles routine development and testing; the independent reviewer accepts. |
-| **高质量长程研发团队**<br>`builtin-long-running` | Captain `team-lead`, `executor` | Long-running delivery that outlives one Session or one executor instance. Slices can hand over between executor instances, and independent work can run in parallel. |
+| **Lightweight Development Team**<br>`builtin-lightweight` | Captain `team-lead`, `fullstack-advisor`, `executor` | Small-to-medium iterations and multi-stage delivery. The captain aligns requirements, grades the task, explores in parallel, and accepts; the advisor answers technical decisions single-threaded; the executor implements, integrates, and verifies. |
+| **Standard Development Team**<br>`builtin-standard` | Captain `team-lead`, `fullstack-advisor`, `executor`, `reviewer` | Medium features, significant refactors, and sustained iteration. The advisor answers technical decisions on demand; the executor implements continuously; the independent reviewer checks every code change. |
+| **Full-Stack Software Development Team**<br>`builtin-fullstack` | Captain `team-lead`, `ui-designer`, `backend-architect`, `executor`, `reviewer` | Complex full-stack engineering across Web, desktop, and Android. The advisor role is split into the UI frontend engineer and the backend architect; the executor handles routine development and testing; the independent reviewer accepts. |
+| **High-Quality Long-Running Development Team**<br>`builtin-long-running` | Captain `team-lead`, `executor` | Long-running delivery that outlives one Session or one executor instance. Slices can hand over between executor instances, and independent work can run in parallel. |
 
 ### What each role is for
 
@@ -33,19 +33,19 @@ Four Teams for building software, differing in how much coordination the work ne
 | `backend-architect` | fullstack | System architecture, API and data contracts, error semantics, auth isolation, migration compatibility, plus the complex backend fixes. |
 | `ui-designer` | fullstack | Visual direction, design systems, frontend components and interaction, real-screenshot visual acceptance, plus the frontend fixes. |
 
-## 工作模式系列 (Work Modes)
+## Work Mode Series
 
 Seven Teams for work that is not "build the next feature".
 
 | Preset | Roles | Intended use |
 |---|---|---|
-| **需求探索**<br>`builtin-discovery` | Captain `discovery-lead`, `technical-scout`, `product-scout`, `critical-analyst` | Goals, technical paths, or product direction still open. Read-only by default; independent challenge is built in. |
-| **架构规划**<br>`builtin-planning` | Captain `planning-lead`, `system-architect`, `contract-designer`, `ux-planner`, `plan-reviewer` | Settled goals where module boundaries and cross-module contracts still need design and review. |
-| **既定工作流执行**<br>`builtin-workflow` | Captain `workflow-lead`, `executor`, `verifier`, `repository-specialist` | An established workflow: you name the next task, the Team implements, verifies, and delivers. |
-| **工程研发协作**<br>`builtin-engineering` | Captain `engineering-lead`, `architect`, `executor`, `ui-designer`, `reviewer`, `repository-specialist` | Adaptive engineering: the captain does the work it can do directly and summons members when there is real gain. |
-| **独立代码与安全审计**<br>`builtin-audit` | Captain `audit-lead`, `code-auditor`, `security-auditor`, `finding-verifier` | Independent, read-only review of specified code, configuration, or changes. Reports and verifies; does not fix. |
-| **科研协作**<br>`builtin-research` | Captain `research-lead`, `methodologist`, `evidence-scout`, `research-engineer`, `skeptic` | Literature, method design, experiment code, and evidence strength. Runs experiments inside the authorized goal. |
-| **工程治理团队**<br>`builtin-engineering-governance` | Captain `governance-lead`, `governance-auditor`, `remediation-engineer`, `acceptance-reviewer` | Evidence-based engineering governance for a project that keeps evolving: read-only diagnosis, controlled remediation, and independent acceptance, with the auditor and reviewer kept independent of the remediation. |
+| **Requirements Discovery**<br>`builtin-discovery` | Captain `discovery-lead`, `technical-scout`, `product-scout`, `critical-analyst` | Goals, technical paths, or product direction still open. Read-only by default; independent challenge is built in. |
+| **Architecture Planning**<br>`builtin-planning` | Captain `planning-lead`, `system-architect`, `contract-designer`, `ux-planner`, `plan-reviewer` | Settled goals where module boundaries and cross-module contracts still need design and review. |
+| **Established Workflow Execution**<br>`builtin-workflow` | Captain `workflow-lead`, `executor`, `verifier`, `repository-specialist` | An established workflow: you name the next task, the Team implements, verifies, and delivers. |
+| **Engineering Collaboration**<br>`builtin-engineering` | Captain `engineering-lead`, `architect`, `executor`, `ui-designer`, `reviewer`, `repository-specialist` | Adaptive engineering: the captain does the work it can do directly and summons members when there is real gain. |
+| **Independent Code and Security Audit**<br>`builtin-audit` | Captain `audit-lead`, `code-auditor`, `security-auditor`, `finding-verifier` | Independent, read-only review of specified code, configuration, or changes. Reports and verifies; does not fix. |
+| **Research Collaboration**<br>`builtin-research` | Captain `research-lead`, `methodologist`, `evidence-scout`, `research-engineer`, `skeptic` | Literature, method design, experiment code, and evidence strength. Runs experiments inside the authorized goal. |
+| **Engineering Governance Team**<br>`builtin-engineering-governance` | Captain `governance-lead`, `governance-auditor`, `remediation-engineer`, `acceptance-reviewer` | Evidence-based engineering governance for a project that keeps evolving: read-only diagnosis, controlled remediation, and independent acceptance, with the auditor and reviewer kept independent of the remediation. |
 
 ## Roles are addressed by name
 

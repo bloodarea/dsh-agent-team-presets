@@ -45,7 +45,7 @@ Every public document above ships with the package, together with the screenshot
 
 ## Conventions used in these documents
 
-- **Team names** are given in their original form with the stored identity next to them, for example 轻量研发团队 `builtin-lightweight`. The identity is what a configuration file, an export, or a bug report should quote.
+- **Team names** are rendered in English in the English documents, with the stable stored identity next to them, for example Lightweight Development Team `builtin-lightweight`. The shipped records keep their original names; the identity is what a configuration file, an export, or a bug report should quote.
 - **Role names** are the exact stored names (`team-lead`, `executor`, `repository-specialist`). They are what a default skill binding matches on, so they are quoted verbatim rather than translated.
 - **Skill ids** are the kebab-case names the model uses (`git-release-hygiene`); the Chinese column is a display name only.
 - English documents live under `docs/en/` and Chinese documents under `docs/zh/`; matching paths state the same facts.
