@@ -44,17 +44,17 @@ The twelve engineering skills (workflow and delivery) are bound mainly to the de
 
 | Team | `team-lead` | advisor role | `executor` | other |
 |---|---|---|---|---|
-| 轻量研发团队 `builtin-lightweight` | 4 workflow | 1 (`fullstack-advisor`) | 4 (incl. orchestration + delivery) | — |
-| 标准研发团队 `builtin-standard` | 4 workflow | 1 (`fullstack-advisor`) | 4 | `reviewer` 2 (review workflow + orchestration) |
-| 全栈软件研发团队 `builtin-fullstack` | 4 workflow | — | 4 | `ui-designer` 1, `backend-architect` 1, `reviewer` 2 |
-| 高质量长程研发团队 `builtin-long-running` | 4 workflow (incl. `leader-worker-continuity`) | — | 2 (implementation + orchestration) | — |
-| 需求探索 `builtin-discovery` | `grilling` | — | — | `research` to `technical-scout` and `product-scout` |
-| 架构规划 `builtin-planning` | — | — | — | no default skills |
-| 既定工作流执行 `builtin-workflow` | — | — | — | both delivery skills to `repository-specialist` |
-| 工程研发协作 `builtin-engineering` | — | — | — | both delivery skills to `repository-specialist` |
-| 独立代码与安全审计 `builtin-audit` | — | — | — | no default skills |
-| 科研协作 `builtin-research` | — | — | — | `research` to `evidence-scout` |
-| 工程治理团队 `builtin-engineering-governance` | — (captain is `governance-lead`) | — | — (role is `remediation-engineer`) | 5 bindings: `governance-lead` gets dispatch + orchestration; `governance-auditor`, `remediation-engineer`, and `acceptance-reviewer` get orchestration |
+| Lightweight Development Team `builtin-lightweight` | 4 workflow | 1 (`fullstack-advisor`) | 4 (incl. orchestration + delivery) | — |
+| Standard Development Team `builtin-standard` | 4 workflow | 1 (`fullstack-advisor`) | 4 | `reviewer` 2 (review workflow + orchestration) |
+| Full-Stack Software Development Team `builtin-fullstack` | 4 workflow | — | 4 | `ui-designer` 1, `backend-architect` 1, `reviewer` 2 |
+| High-Quality Long-Running Development Team `builtin-long-running` | 4 workflow (incl. `leader-worker-continuity`) | — | 2 (implementation + orchestration) | — |
+| Requirements Discovery `builtin-discovery` | `grilling` | — | — | `research` to `technical-scout` and `product-scout` |
+| Architecture Planning `builtin-planning` | — | — | — | no default skills |
+| Established Workflow Execution `builtin-workflow` | — | — | — | both delivery skills to `repository-specialist` |
+| Engineering Collaboration `builtin-engineering` | — | — | — | both delivery skills to `repository-specialist` |
+| Independent Code and Security Audit `builtin-audit` | — | — | — | no default skills |
+| Research Collaboration `builtin-research` | — | — | — | `research` to `evidence-scout` |
+| Engineering Governance Team `builtin-engineering-governance` | — (captain is `governance-lead`) | — | — (role is `remediation-engineer`) | 5 bindings: `governance-lead` gets dispatch + orchestration; `governance-auditor`, `remediation-engineer`, and `acceptance-reviewer` get orchestration |
 
 Two numbers are worth reading carefully. First, a Team's **binding count is not its distinct skill count**: the lightweight Team holds nine bindings but only eight distinct skills, because `agent-subagent-orchestration` is deliberately bound to both the captain and the executor. Second, the standard Team keeps one advisor role (`fullstack-advisor`) while the full-stack Team splits it into `ui-designer` and `backend-architect`; neither declares a role it does not carry. `agent-subagent-orchestration` reaches the captains, the executors, the `reviewer`, and all four engineering-governance roles — governance work is parallel by nature, since one audit covers architecture, dependencies, tests, and CI at once — but never an advisor.
 

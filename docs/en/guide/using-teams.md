@@ -54,8 +54,8 @@ A fresh installation seeds eleven editable Teams across two series — four deve
 
 | Series | Teams |
 |---|---|
-| **研发规模系列 (Classic Development Scale)** | 轻量研发团队 `builtin-lightweight` · 标准研发团队 `builtin-standard` · 全栈软件研发团队 `builtin-fullstack` · 高质量长程研发团队 `builtin-long-running` |
-| **工作模式系列 (Work Modes)** | 需求探索 `builtin-discovery` · 架构规划 `builtin-planning` · 既定工作流执行 `builtin-workflow` · 工程研发协作 `builtin-engineering` · 独立代码与安全审计 `builtin-audit` · 科研协作 `builtin-research` · 工程治理团队 `builtin-engineering-governance` |
+| **Development Scale Series** | Lightweight Development Team `builtin-lightweight` · Standard Development Team `builtin-standard` · Full-Stack Software Development Team `builtin-fullstack` · High-Quality Long-Running Development Team `builtin-long-running` |
+| **Work Mode Series** | Requirements Discovery `builtin-discovery` · Architecture Planning `builtin-planning` · Established Workflow Execution `builtin-workflow` · Engineering Collaboration `builtin-engineering` · Independent Code and Security Audit `builtin-audit` · Research Collaboration `builtin-research` · Engineering Governance Team `builtin-engineering-governance` |
 
 Each preset's roles, its intended use, and the Team Skills those roles receive are documented in [Built-in Teams](../builtin-teams.md) and [Built-in Team Skills](../builtin-team-skills.md).
 
